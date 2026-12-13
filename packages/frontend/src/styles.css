@@ -1,0 +1,15 @@
+@import "@pi-aggregator/design/styles.css";
+@import "tailwindcss";
+
+@source "../../design/src";
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  overscroll-behavior-y: none;
+}

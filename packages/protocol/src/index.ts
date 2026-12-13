@@ -1,0 +1,157 @@
+// Wire protocol between pi hosts (plugin, host daemon) and Aggregator.Api: JSON text frames over one WebSocket.
+// Mirrored on the server in Sockets/HostSocket.cs; keep both in sync.
+
+export const PROTOCOL_VERSION = 1;
+
+/** WebSocket close codes the server uses; the plugin stops reconnecting on these. */
+export const CLOSE_UNAUTHORIZED = 4401;
+export const CLOSE_REVOKED = 4403;
+
+/** A pi session entry as stored in the session JSONL (`docs/session-format.md`). Opaque to the protocol. */
+export interface PiEntry {
+  type: string;
+  id: string;
+  parentId: string | null;
+  timestamp: string;
+  [key: string]: unknown;
+}
+
+export interface SessionInfo {
+  /** pi session id (session header id). */
+  id: string;
+  cwd: string;
+  name?: string;
+  /** `provider/modelId` */
+  model?: string;
+  thinking?: string;
+  leafId?: string | null;
+  /** Set for pi-subagents children: the parent's pi session id. */
+  parentSessionId?: string;
+  runId?: string;
+  /** Children are tailed from disk and cannot be driven. */
+  readOnly?: boolean;
+}
+
+export interface LiveState {
+  busy: boolean;
+  /** pi's own steer/follow-up queue (terminal input) is not empty. */
+  pending: boolean;
+  /** pi waits on a dialog only the terminal (or the host daemon) can answer. */
+  waitingUi: { kind: string; title?: string } | null;
+}
+
+export interface ToolProgress {
+  toolCallId: string;
+  toolName: string;
+  args?: unknown;
+  partialResult?: unknown;
+  done?: boolean;
+  isError?: boolean;
+}
+
+export type PromptContent =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string };
+
+export interface ModelOption {
+  /** `provider/modelId` */
+  id: string;
+  name: string;
+  reasoning: boolean;
+}
+
+/** host → server */
+export type HostMessage =
+  | {
+      type: 'hello';
+      token: string;
+      protocol: number;
+      processId: string;
+      hostName: string;
+      piVersion: string;
+      daemon?: boolean;
+    }
+  | { type: 'session'; session: SessionInfo; state?: LiveState }
+  | { type: 'entries'; sessionId: string; entries: PiEntry[] }
+  | {
+      type: 'state';
+      sessionId: string;
+      state: LiveState;
+      leafId?: string | null;
+      model?: string;
+      thinking?: string;
+      name?: string;
+    }
+  | {
+      type: 'delta';
+      sessionId: string;
+      /** Partial assistant message while it streams; null clears it. */
+      message?: unknown;
+      tool?: ToolProgress;
+    }
+  | { type: 'ended'; sessionId: string }
+  | {
+      type: 'result';
+      reqId: string;
+      ok: boolean;
+      data?: unknown;
+      error?: string;
+    }
+  | { type: 'ui_request'; sessionId: string; request: UiRequest }
+  | { type: 'ui_closed'; sessionId: string; requestId: string };
+
+/** server → host */
+export type ServerMessage =
+  | { type: 'welcome'; hostId: string; hostName: string }
+  | { type: 'known'; sessionId: string; entryIds: string[] }
+  | {
+      type: 'prompt';
+      reqId: string;
+      sessionId: string;
+      content: PromptContent[];
+      deliverAs?: 'steer' | 'followUp';
+    }
+  | { type: 'abort'; reqId: string; sessionId: string }
+  | { type: 'compact'; reqId: string; sessionId: string }
+  | { type: 'setModel'; reqId: string; sessionId: string; model: string }
+  | { type: 'setThinking'; reqId: string; sessionId: string; level: string }
+  | { type: 'listModels'; reqId: string; sessionId: string }
+  | { type: 'readFile'; reqId: string; sessionId: string; path: string }
+  // host daemon (M5)
+  | { type: 'listResumable'; reqId: string }
+  | { type: 'spawn'; reqId: string; cwd: string; sessionFile?: string }
+  | { type: 'stop'; reqId: string; sessionId: string }
+  | { type: 'fork'; reqId: string; sessionId: string; entryId: string }
+  | {
+      type: 'ui_response';
+      reqId: string;
+      sessionId: string;
+      requestId: string;
+      response: UiResponse;
+    };
+
+/** pi RPC `extension_ui_request` dialogs (docs/rpc-extension-ui.md), forwarded by the host daemon. */
+export interface UiRequest {
+  id: string;
+  method: 'select' | 'confirm' | 'input' | 'editor';
+  title?: string;
+  message?: string;
+  options?: string[];
+  placeholder?: string;
+  prefill?: string;
+}
+
+export type UiResponse =
+  { value: string } | { confirmed: boolean } | { cancelled: true };
+
+export interface ResumableSession {
+  file: string;
+  id: string;
+  cwd: string;
+  name?: string;
+  modifiedAt: string;
+}
+
+/** Hard caps shared by both sides. */
+export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
+export const MAX_READ_FILE_BYTES = 20 * 1024 * 1024;

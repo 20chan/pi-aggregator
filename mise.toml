@@ -1,0 +1,4 @@
+[tools]
+dotnet = "10"
+node = "26"
+pnpm = "12"

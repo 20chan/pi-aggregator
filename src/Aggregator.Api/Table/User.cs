@@ -1,0 +1,97 @@
+using Microsoft.Data.Sqlite;
+
+namespace Aggregator;
+
+public record struct User(
+  string id,
+  string sub,
+  string email,
+  string name,
+  int? retentionDays,
+  DateTime createdAt
+) {
+  const string COLUMNS = "id, sub, email, name, retentionDays, createdAt";
+
+  static User Read(SqliteDataReader reader) => new(
+    reader.GetString(0),
+    reader.GetString(1),
+    reader.GetString(2),
+    reader.GetString(3),
+    reader.IsDBNull(4) ? null : reader.GetInt32(4),
+    reader.ReadTime(5)
+  );
+
+  // The DEK is only created for new users; on conflict the existing row (and its DEK) wins.
+  public static async Task<User> Upsert(string sub, string email, string name) {
+    var id = Database.NewId();
+
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = $@"INSERT INTO user (id, sub, email, name, wrappedDek, createdAt)
+      VALUES ($id, $sub, $email, $name, $wrappedDek, $createdAt)
+      ON CONFLICT (sub) DO UPDATE SET email = excluded.email, name = excluded.name
+      RETURNING {COLUMNS}";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$sub", sub);
+    command.Parameters.AddWithValue("$email", email);
+    command.Parameters.AddWithValue("$name", name);
+    command.Parameters.AddWithValue("$wrappedDek", Crypto.WrapDek(id, Crypto.NewDek()));
+    command.Parameters.AddWithValue("$createdAt", Database.Now());
+
+    using var reader = await command.ExecuteReaderAsync();
+    reader.Read();
+    return Read(reader);
+  }
+
+  public static async Task<User?> Get(string id) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = $"SELECT {COLUMNS} FROM user WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+
+    using var reader = await command.ExecuteReaderAsync();
+    return reader.Read() ? Read(reader) : null;
+  }
+
+  public static async Task<User?> GetByEmail(string email) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = $"SELECT {COLUMNS} FROM user WHERE email = $email COLLATE NOCASE";
+    command.Parameters.AddWithValue("$email", email);
+
+    using var reader = await command.ExecuteReaderAsync();
+    return reader.Read() ? Read(reader) : null;
+  }
+
+  public static async Task<User[]> ListWithRetention() {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = $"SELECT {COLUMNS} FROM user WHERE retentionDays IS NOT NULL";
+
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new List<User>();
+    while (reader.Read()) {
+      result.Add(Read(reader));
+    }
+    return result.ToArray();
+  }
+
+  public static async Task SetRetention(string id, int? days) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE user SET retentionDays = $days WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$days", days.HasValue ? days.Value : DBNull.Value);
+    await command.ExecuteNonQueryAsync();
+  }
+
+  // Sync: called from Crypto, which is sync.
+  public static byte[] GetWrappedDek(string id) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT wrappedDek FROM user WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+
+    return command.ExecuteScalar() as byte[] ?? throw new InvalidOperationException($"no DEK for user {id}");
+  }
+}

@@ -1,0 +1,42 @@
+# pi-aggregator
+
+One web app (phone-friendly) for every [pi](https://pi.dev) agent you and your teammates run,
+on any machine. A pi extension connects out to the aggregator server; you log in with OIDC.
+
+Design, milestones and code style: [PLAN.md](PLAN.md).
+
+## Run (development)
+
+Requirements: `mise install` (dotnet 10, node 26, pnpm 12).
+
+```sh
+pnpm install
+
+# server on :5400
+cd src/Aggregator.Api
+export AGG_MASTER_KEY=$(openssl rand -base64 32)   # keep it! it decrypts every transcript
+export AUTH_CLIENT_ID=... AUTH_CLIENT_SECRET=...   # or, locally: export AGG_DEV_LOGIN=1
+dotnet run
+
+# web on :3400 (proxies /api and /ws to :5400)
+cd packages/frontend && pnpm dev
+```
+
+OIDC client at auth.example.com: confidential, redirect URI `<origin>/api/auth/callback`
+(`http://localhost:3400/api/auth/callback` for dev).
+
+## Environment
+
+| Variable | Default | |
+|---|---|---|
+| `AGG_MASTER_KEY` | — (required) | 32 bytes base64; wraps every user's data key |
+| `AGG_DB_DIR` | `../../db` | `root.db`, `users/*.db`, `artifacts/` |
+| `AUTH_AUTHORITY` | `https://auth.example.com` | OIDC issuer |
+| `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | — | OIDC client |
+| `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |
+
+## Production
+
+`pnpm -r build` writes the SPA into `src/Aggregator.Api/wwwroot`; then
+`dotnet publish src/Aggregator.Api -c Release`. Put it behind TLS (e.g. caddy on the same
+machine; forwarded headers are trusted from loopback only).

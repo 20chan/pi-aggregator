@@ -1,0 +1,17 @@
+{
+  "name": "pi-aggregator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "fix": "pnpm -r fix",
+    "lint": "pnpm -r lint"
+  },
+  "packageManager": "pnpm@12.25.1",
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.15",
+    "@types/node": "^25.6.0",
+    "typescript": "^7.0.2"
+  }
+}

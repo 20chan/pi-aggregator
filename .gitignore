@@ -1,0 +1,17 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+.idea/
+
+# node
+node_modules
+dist
+.tanstack
+*.local
+.env
+
+# app data (sqlite dbs, encrypted artifacts)
+db/
+src/Aggregator.Api/wwwroot/

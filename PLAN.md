@@ -1,0 +1,417 @@
+# pi-aggregator — plan
+
+> **Living document.** Update §0 (status) and §10 (progress log) in the same change as
+> the work itself. Record new decisions in §9. If code and this doc disagree, fix one of them.
+
+Access every pi agent you and your teammates run (any machine, TUI or headless,
+including pi-subagents children) from one mobile-friendly web app behind the example.com
+OIDC login. The agent stays on its own machine; a pi extension connects **out** to the aggregator.
+
+Prior art: PiRC (pirc.dev; E2E relay, single user) and Xpropel/Pi-Remote (extension +
+relay). Neither supports team accounts or OIDC.
+
+## 0. Status
+
+| Milestone | Status | Notes |
+|---|---|---|
+| M0 skeleton + login | ✅ done | dev login for local runs; real OIDC needs the auth.example.com client |
+| M1 enroll + live mirror | ⬜ todo | |
+| M2 drive + queue | ⬜ todo | |
+| M3 subagent children + artifacts | ⬜ todo | |
+| M4 PWA + push | ⬜ todo | |
+| M5 headless host daemon | ⬜ todo | |
+| M6 team sharing | ⬜ todo | |
+
+Legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸ parked
+
+## 1. Architecture
+
+```
+ host A: pi (TUI) + plugin ─────┐  WSS outbound, host token
+ host B: pi (TUI) + plugin ─────┼─────────────► Aggregator.Api (.NET 10)
+   └─ pi-subagents children     │                 ├─ db/root.db              users, hosts, keys, audit
+ host C: pi-agg host daemon ────┘                 ├─ db/users/{userId}.db    sessions, transcripts, queue (encrypted)
+          └─ pi --mode rpc                        ├─ db/artifacts/{userId}/  encrypted blobs
+                                                  └─ wwwroot/                built SPA
+ browser / phone PWA ◄─ REST + SSE (cookie) ──────┘
+                         ▲
+                 auth.example.com (OIDC)
+```
+
+- Hosts never accept inbound connections. One origin serves both the SPA and `/api/*`,
+  so cookie auth works with no CORS.
+- The pi session JSONL on each host is the source of truth. The server keeps an
+  encrypted mirror, so history stays readable while a host is offline.
+
+## 2. Components
+
+### 2.1 Plugin: `packages/plugin` (pi package)
+Uses only the public extension API (verified against pi 1.4.0, `dist/core/extensions/types.d.ts`).
+
+| Need | API |
+|---|---|
+| snapshot | `session_start` → `ctx.sessionManager.getBranch()`, `getSessionFile()` |
+| persisted updates | `message_end`, `tool_execution_end`, `session_compact`, `session_tree`, `session_info_changed` |
+| live stream (not persisted) | `message_update`, `tool_execution_update` |
+| busy / idle | `agent_start`, `agent_settled`, `ctx.isIdle()`, `ctx.hasPendingMessages()` |
+| waiting on terminal dialog | `ui_prompt_start` / `ui_prompt_end` |
+| prompt | `pi.sendUserMessage(content, { deliverAs, expandPromptTemplates: true })` |
+| cancel / compact | `ctx.abort()`, `ctx.compact()` |
+| model / thinking | `pi.setModel()`, `model_select`, `thinking_level_select` |
+| login | `/agg login [url]` command; asks for the pairing code via `ctx.ui.input` (§4.2) |
+
+- Open the socket in `session_start` and close it in an idempotent `session_shutdown`.
+  Never do this in the factory (pi's docs forbid it).
+- Each frame carries a per-session `seq`. The server acks, and an outbox buffers frames
+  while disconnected.
+- Limitation: in TUI mode, extension dialogs can only be answered at the terminal, so the
+  web shows "waiting on host". M5 removes this for headless sessions.
+
+### 2.2 Subagent children (M3)
+pi-subagents writes child sessions under `<parentSessionFile without .jsonl>/<runId>/`,
+and children often run with `--no-extensions`, so our plugin is not loaded in them. So:
+- **Baseline:** the parent's plugin watches that directory and tails child JSONL files
+  read-only. It uploads each one as a session with `parentSessionId` and `runId`.
+- **If the plugin is loaded in a child** (`PI_SUBAGENT_CHILD` is set): it connects itself
+  and reports `PI_SUBAGENT_PARENT_SESSION`. The server dedupes against the tailed copy by `piSessionId`.
+- Children whose `sessionDir` is a temp dir are found through the `subagent` tool's
+  execution events (spike in M3; record the findings in §9).
+- Children are read-only in the UI. Steering a child is out of scope until a pi-subagents API exists.
+- The UI shows children as a tree under their parent session, with a live status badge.
+
+### 2.3 Host daemon: `pi-agg host` (M5)
+A small Node process per machine. It spawns `pi --mode rpc` to start a new session in a
+chosen cwd or resume an old one, all from the web. RPC adds `clear_queue`, `fork` (edit a
+sent message) and `extension_ui_request` forwarding (answer dialogs from the phone). It
+speaks the same host protocol as the plugin.
+
+### 2.4 Server: `src/Aggregator.Api` (.NET 10)
+- `/ws/host`: raw ASP.NET WebSocket, bearer host token.
+- `/api/sessions/{id}/events`: SSE. `Last-Event-ID` = seq, so a reconnect resumes with no gaps.
+- Browser commands are REST POSTs, relayed to the host socket.
+- `HostHub` (in memory) maps connections to sessions and fans out to SSE subscribers with
+  one `Channel<T>` per subscriber.
+- Queue dispatcher (§3). Coravel jobs for stale hosts, expired pairing codes, artifact GC and retention (§5.4).
+
+### 2.5 Web: `packages/frontend` (TanStack Router SPA)
+- Routes:
+  - `/`: hosts and sessions, with children nested
+  - `/s/$sessionId`: transcript, queue and composer
+  - `/hosts`: pairing codes, rename, revoke
+  - `/settings`: retention
+- Reuses `@example/design` `layouts`, `components/Box` and `utils/cn`. Don't import
+  `components/System.tsx`, because it depends on react-start.
+- Mobile first: composer pinned to the bottom (`dvh`, safe-area insets), collapsible
+  tool calls and thinking, camera/photo attach. PWA install; Web Push in M4.
+
+## 3. Prompt queue (CLI parity)
+
+pi's extension API cannot list or edit pi's internal queue, so **the server owns the editable queue**.
+
+| Action | Agent idle | Agent busy |
+|---|---|---|
+| Send | `sendUserMessage` → run starts | — |
+| **Send now** | same | `deliverAs: 'steer'`, delivered into the current run; no longer editable |
+| **Queue** | sent immediately | `queue_item`, which can be **edited, reordered or cancelled** |
+| **Stop** | — | `ctx.abort()`, which keeps the queue; "Stop + clear" also empties it |
+
+The server sends the head of the queue when the host reports `agent_settled` and
+`hasPendingMessages() === false`. Terminal input still goes through pi's own queue, and
+the web shows it once it arrives as a message. Editing an already-sent prompt needs a fork,
+so it is headless-only (M5).
+
+## 4. Identity, enrollment, security
+
+### 4.1 Web login
+- `auth.example.com` is the OIDC provider (the same one example.com uses). Discovery is at `https://auth.example.com/.well-known/openid-configuration`.
+- Client `pi-aggregator-web`: confidential, code + PKCE (S256). Uses ASP.NET
+  `AddCookie()` + `AddOpenIdConnect()` with authority `https://auth.example.com`.
+- User key = `sub`. Roles are deferred (see §9 Open). Until then every authenticated user
+  can use the app, and only their own hosts.
+- Cookie: `Secure`, `HttpOnly`, `SameSite=Lax`. State-changing requests also require the
+  `X-Requested-With` header or an antiforgery check.
+
+### 4.2 Host enrollment (pairing code from the web)
+Only the web talks to the OIDC provider. pi never does.
+
+1. Logged in on the web, the user clicks **Connect a machine** on `/hosts`. The server
+   creates a **pairing code**: 8 chars from an unambiguous alphabet (e.g. `K7QM-2XPA`),
+   valid for 10 minutes, single use, and stored only as a SHA-256 hash. The web shows the
+   code and the exact command.
+2. In pi: `/agg login https://agg.example.com`. The plugin asks for the code through
+   `ctx.ui.input`, so the code does not end up in command history.
+3. The plugin calls `POST /api/hosts/pair` with `{ code, hostName: os.hostname() }`. The
+   server consumes the code, creates the `host` row and returns a **host token**: 256
+   random bits, of which only its SHA-256 is stored.
+4. The plugin saves `{ url, hostId, token }` to `~/.pi/agent/aggregator.json` (mode 0600).
+   Every pi process on that machine reuses it, and each one opens its own socket with a `processId`.
+5. Revoking a host in `/hosts` deletes its token hash and closes its sockets immediately.
+
+Why a pairing code and not a long-lived token pasted from the web: the long-lived secret
+never passes through the clipboard, terminal or screen-share, and every machine gets its
+own revocable token. `/hosts/pair` is rate-limited per IP and per user.
+
+### 4.3 Rules
+- **A prompt is remote code execution on that machine.** Only the host owner can drive
+  it. Sharing is an explicit ACL, read-only by default (M6).
+- TLS only. Check `Origin` on the browser endpoints. Cap frame and upload sizes.
+- The audit log records who did what to which session. It **never stores prompt or output content**.
+
+## 5. Storage & encryption
+
+### 5.1 Files
+| File | Contents | Encrypted |
+|---|---|---|
+| `db/root.db` | `user`, `host`, `pairing_code`, `host_acl`, `audit`, `migration` | wrapped DEKs only |
+| `db/users/{userId}.db` | `session`, `entry`, `queue_item`, `artifact`, `migration` | content columns |
+| `db/artifacts/{userId}/{hmac}` | blobs | whole file |
+
+One file per user isolates write contention (SQLite allows one writer per file). Deleting a
+user is: delete their file and artifact dir, then their DEK.
+
+### 5.2 Schemas
+```
+root.db
+  user(id TEXT PK, sub TEXT UNIQUE, email, name, wrappedDek BLOB,
+       retentionDays INTEGER NULL /* NULL = forever */, createdAt)
+  host(id TEXT PK, userId, name, tokenHash BLOB UNIQUE, lastSeenAt, revokedAt, createdAt)
+  pairing_code(codeHash BLOB PK, userId, expiresAt, usedAt NULL)
+  host_acl(hostId, userId, level, PK(hostId, userId))          -- M6
+  audit(id INTEGER PK, userId, hostId, sessionId, action, ts)
+
+users/{userId}.db
+  session(id TEXT PK, hostId, piSessionId UNIQUE, parentSessionId NULL, runId NULL,
+          status, model, thinking, enc BLOB /* {name, cwd} */, createdAt, updatedAt)
+  entry(sessionId, seq, entryId, parentEntryId, role, ts, enc BLOB, PK(sessionId, seq))
+  queue_item(id TEXT PK, sessionId, pos REAL, status, enc BLOB /* {text, artifacts[]} */,
+             createdAt, updatedAt)
+  artifact(id TEXT PK /* hmac */, sessionId, mime, size, createdAt)
+```
+
+### 5.3 Encryption (at rest, per user)
+- **Master key (KEK):** 32 bytes from `AGG_MASTER_KEY` (base64). It is never written to
+  any db. The server refuses to start without it.
+- **Per-user DEK:** 32 random bytes, created on first login. Stored as
+  `user.wrappedDek = AES-256-GCM(KEK, DEK, aad = "dek:" + userId)`.
+- **Columns:** `enc = version(1) ‖ nonce(12) ‖ ciphertext ‖ tag(16)` using
+  `System.Security.Cryptography.AesGcm`, with `aad = table + ":" + rowKey`. The AAD stops
+  ciphertext being swapped between rows. Payloads are UTF-8 JSON.
+- **Artifacts:** file name = `HMAC-SHA256(DEK, bytes)`, which dedupes within a user
+  without leaking hashes of the plaintext. Contents are AES-GCM with `aad = artifactId`.
+- **Plaintext metadata** (needed for queries): ids, seq, role, status, timestamps, mime,
+  size, model name.
+- **Threat model:** protects disk, backup and db-file leaks, and keeps users' data
+  separated. It does **not** protect against a compromised running server, which must
+  decrypt to relay. End-to-end encryption between browser and host is a possible later
+  step (see PiRC) and would also need client-side queue storage.
+- Unwrapped DEKs stay in memory only, cached per user and evicted after 15 minutes idle.
+- **Key rotation:** re-wrap the DEKs under a new KEK (`Aggregator.Api rotate-kek`). There is no data re-encryption.
+
+### 5.4 Retention
+- The default is **forever** (`user.retentionDays = NULL`). Each user can change it on
+  `/settings` (forever, or N days) and change it back at any time.
+- A daily Coravel job goes through users with a non-null value. In their db it deletes
+  sessions whose `updatedAt` is older than the cutoff, together with their `entry`,
+  `queue_item` and `artifact` rows, and then deletes the artifact files no longer referenced.
+  Sessions that are still connected are never deleted.
+- Shortening retention warns in the UI, because the deletion can't be undone.
+- Deleting a single session by hand (from the session menu) uses the same delete path.
+
+## 6. Protocol (JSON over WS; types in `packages/protocol`)
+
+```
+host → server
+  hello     { processId, piVersion, hostName, cwd, session: SessionInfo }
+  snapshot  { sessionId, entries[] }                 // after hello, session switch, or reconnect gap
+  entry     { sessionId, seq, entry }                // persisted
+  delta     { sessionId, msgId, event }              // live only
+  state     { sessionId, busy, pending, waitingUi? }
+  child     { parentSessionId, runId, session: SessionInfo }   // tailed subagent child
+  artifact  { id, mime, size, chunk, last }          // chunked base64
+  result    { reqId, ok, error? }
+
+server → host
+  ack       { sessionId, seq }
+  prompt    { reqId, sessionId, content[], deliverAs? }
+  abort | compact | setModel | setThinking   { reqId, sessionId, ... }
+  readFile  { reqId, sessionId, path }               // M3, owner only
+```
+Pi entries and events are forwarded as-is. The frontend renders pi message types
+(`docs/message-types.md`), so the server stays mostly content-agnostic. Image blocks are
+moved out to artifacts on arrival.
+
+## 7. Repo layout
+
+```
+pi-aggregator/
+  AGENTS.md  PLAN.md  mise.toml  .editorconfig  biome.json
+  Aggregator.slnx  Directory.Packages.props
+  src/Aggregator.Api/
+    Program.cs  Database.cs  Crypto.cs
+    Table/          record structs + their SQL
+    Controllers/
+    Sockets/        HostSocket, HostHub
+    Plugins/        GlobalExceptionHandler, EventDispatcher
+    migrations/     {unixTs}_{Name}.cs
+  packages/                     pnpm workspace
+    protocol/  plugin/  frontend/  (host/ in M5)
+  db/                           gitignored
+```
+
+## 8. Milestones
+
+Every milestone ends with a manual test on a phone, and §0 and §10 updated.
+
+**M0: skeleton + login**
+- [x] `mise.toml` (dotnet 10, node), `.editorconfig` and `biome.json` copied from the reference repos
+- [x] Aggregator.Api: Program, GlobalExceptionHandler, migrations runner for root and user dbs
+- [x] `Crypto.cs`: KEK load, DEK wrap/unwrap, `Seal`/`Open` + tests (`src/Aggregator.Tests`)
+- [x] OIDC login/logout, `GET /api/me`, CSRF header check, dev login (`AGG_DEV_LOGIN=1`, Development only)
+- [ ] Register `pi-aggregator-web` at auth.example.com (user action) and test a real OIDC login
+- [x] Frontend SPA shell with the design layout (vendored as `packages/design`), built into `wwwroot`
+- **Done when:** you log in on the phone and see an empty overview, and the user row has a wrapped DEK.
+
+**M1: enroll + live mirror**
+- [ ] `packages/protocol` types
+- [ ] `/hosts` page: create pairing code, list / rename / revoke hosts; `POST /api/hosts/pair`
+- [ ] Plugin: `/agg login` + code input, `aggregator.json`, socket with reconnect, outbox, seq/ack
+- [ ] `/ws/host`, HostHub, encrypted `entry` writes
+- [ ] SSE endpoint; session list and transcript view (markdown, tool calls, thinking)
+- **Done when:** a TUI session on the desktop streams live to the phone and survives a server restart.
+
+**M2: drive + queue**
+- [ ] Prompt / steer / queue CRUD + reorder / stop / stop + clear
+- [ ] Model + thinking pickers; compact
+- [ ] Queue dispatcher on `agent_settled`; terminal input shown as it arrives
+- [ ] `/settings` retention (default forever) + daily cleanup job; manual session delete
+- **Done when:** a session on the desktop is driven from the phone the same way as in the CLI.
+
+**M3: subagent children + artifacts**
+- [ ] Child-session tailing + tree UI; spike for temp-dir children
+- [ ] Image extraction → encrypted artifacts; camera upload into prompts; gallery
+- [ ] `readFile` download (owner only, size-capped)
+- **Done when:** a subagent run shows as live children under its parent, and an image from the agent opens on the phone.
+
+**M4: PWA + push**
+- [ ] Manifest, service worker, offline read of cached transcripts
+- [ ] Web Push (VAPID) on settled, needs-input and error
+- **Done when:** a long run finishing sends a notification to the phone.
+
+**M5: headless host daemon**
+- [ ] `pi-agg host`: start or resume sessions via `pi --mode rpc`; dialogs forwarded to the web; fork-edit
+- **Done when:** an agent is started from the phone on a machine with no pi open.
+
+**M6: team sharing**
+- [ ] `host_acl` (read / drive), share UI, audit view
+- **Done when:** a teammate watches my session read-only.
+
+## 9. Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | The plugin connects out from each host; the server only relays | Works behind NAT, with no open ports on desktops |
+| D2 | The server owns the editable queue | The extension API can't inspect or edit pi's queue |
+| D3 | OIDC (auth.example.com) only in the web. Hosts pair with a one-time code from the web, then use their own host token | One OIDC client; the server never validates IdP tokens; the long-lived token never passes through the clipboard |
+| D4 | `root.db` + one SQLite file per user | User's request; isolates writers; deleting a user is deleting files |
+| D5 | Encrypt content columns per user with AES-GCM and a DEK wrapped by a KEK; no SQLCipher | Standard library only, with no native SQLCipher bundle to maintain |
+| D6 | SPA served by .NET, not TanStack Start | One auth authority for browsers and hosts; one origin |
+| D7 | Subagent children are tailed from the parent's session dir | Children often run with `--no-extensions` |
+| D8 | Raw WebSocket for hosts, SSE for browsers, no SignalR | Small, language-neutral protocol; SSE resumes on its own |
+| D9 | Retention defaults to forever and is editable per user | User's request |
+| D10 | `@example/design` is vendored into `packages/design` (minus Start-only files) | The repo has to build from a fresh clone for teammates |
+| D11 | `Database` opens connections synchronously; table methods stay async like retsuko | SQLite is synchronous underneath; `Crypto` needs sync DEK lookup |
+| D12 | Timestamps stored as ISO-8601 UTC strings | They sort correctly in SQL and round-trip as UTC to the browser |
+
+Open:
+- Roles (deferred by user): `roles` vs `groups` claim, and what roles gate (admin view, who may enroll hosts).
+
+## 10. Progress log
+
+Newest first. Use one line per change: date, milestone, what changed, and anything left over.
+
+- 2026-12-14 · M0 · Skeleton: .NET API (sqlite root/user dbs + migrations, AES-GCM crypto, cookie + OIDC auth, dev login, CSRF header), protocol types, SPA shell. Smoke-tested with dev login; real OIDC login still untested (needs client registration).
+- 2026-12-14 · plan · Host login changed from OIDC device flow to a one-time pairing code made in the web (D3). Retention is forever by default and editable per user (D9, §5.4). Roles deferred.
+- 2026-12-14 · plan · Wrote this plan. Verified pi 1.4.0 extension API, pi-subagents child session layout and auth.example.com discovery (device flow supported).
+
+---
+
+## 11. Code style
+
+Match the reference repos: `~/repo/retsuko-backend` for C# and `~/repo/@example` for
+TypeScript/React. When in doubt, copy the nearest existing file.
+
+### 11.1 General
+- 2-space indent, LF line endings, UTF-8, final newline, no trailing whitespace (`.editorconfig`).
+- Comments explain **why**, in one line where possible. No commented-out code in new files.
+- Keep the code to the smallest change that solves the task. No speculative options or
+  layers. A known limit gets a `// shortcut: <limit>, <when to upgrade>` comment.
+- Never log prompt or output content, tokens or keys.
+
+### 11.2 C# (.NET 10)
+- `mise.toml` pins `dotnet = "10"`. Central package versions live in
+  `Directory.Packages.props`; `.csproj` lists packages without versions. `Nullable` and
+  `ImplicitUsings` are enabled. The solution file is `.slnx`.
+- Braces on the same line everywhere (`csharp_new_line_before_* = false`).
+  `else`, `catch` and `finally` go on the closing-brace line.
+- File-scoped namespaces: `namespace Aggregator;`, `namespace Aggregator.Controllers;`.
+- Inheritance is written with no space before the colon: `class HostController: Controller`.
+- Use PascalCase for types, methods and properties. **Record positional parameters are
+  camelCase**, so the JSON shape is camelCase without converters:
+  ```cs
+  public record struct Host(string id, string userId, string name, DateTime? lastSeenAt) {
+    public static async Task<Host?> Get(string id) {
+      using var conn = Database.Root();
+      using var command = conn.CreateCommand();
+      command.CommandText = "SELECT userId, name, lastSeenAt FROM host WHERE id = $id";
+      command.Parameters.AddWithValue("$id", id);
+
+      using var reader = await command.ExecuteReaderAsync();
+      if (!reader.Read()) {
+        return null;
+      }
+
+      return new Host(id, reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetDateTime(2));
+    }
+  }
+  ```
+- Data access is raw SQL in static methods on the table record (`Table/*.cs`). Use `$name`
+  parameters only and never build SQL with string interpolation. No EF.
+- `Database` is a static class. Unlike retsuko's shared static connections, it **opens a
+  pooled `SqliteConnection` per operation** (`Database.Root()`, `Database.User(userId)`),
+  because Microsoft.Data.Sqlite connections are not thread-safe. Use WAL mode and
+  `foreign_keys=ON`, set in the connection-open helper.
+- Encrypted columns are only read and written through `Crypto.Seal(userId, aad, obj)` and
+  `Crypto.Open<T>(userId, aad, blob)`. Table records expose decrypted values; raw `enc`
+  never leaves `Table/`.
+- Controllers: `[Route("api/x")] public class XController: Controller`, with
+  `[HttpGet("...")]` actions returning `IActionResult` via `Ok()`, `NotFound()` or
+  `Forbid()`. Request records are nested in the controller and use `[Required]`.
+  Authorization happens in the controller (owner check) before any data access.
+- Errors go through `GlobalExceptionHandler`, which returns `{ error }`, plus
+  `AddProblemDetails()`. Don't catch exceptions just to rethrow them.
+- Cross-cutting events use the static `EventDispatcher`, as in retsuko. Background jobs use Coravel.
+- Migrations: `migrations/{unixTs}_{Name}.cs`, a `static partial class Migrations`, applied
+  in order and recorded in a `migration` table. User dbs migrate lazily when first opened.
+- Config comes from environment variables (`Environment.GetEnvironmentVariable`) with
+  `appsettings.json` for non-secrets. Top-level constants are `UPPER_SNAKE` `const`s.
+
+### 11.3 TypeScript / React
+- pnpm workspace, TypeScript strict (`noUnusedLocals`, `verbatimModuleSyntax`,
+  `moduleResolution: bundler`), ESM (`"type": "module"`).
+- Biome is the formatter and linter: single quotes in TS, double quotes in JSX, 2 spaces,
+  organized imports. Run `pnpm fix` before committing, and `pnpm lint` must pass.
+- Imports use the `#/` alias (`package.json` `"imports": { "#/*": "./src/*" }`) inside a
+  package, and `workspace:*` between packages.
+- Frontend layout (same as @example):
+  - `src/routes/`: file routes via `createFileRoute`, loader + `useSuspenseQuery`, component named `RouteComponent`
+  - `src/components/<area>/`: components plus an `index.ts` barrel
+  - `src/components/queries/*.query.ts`: `queryOptions` objects
+  - `src/lib/api/*.ts`: fetch functions; `src/lib/dtos/*.ts`: response interfaces
+- Components are named `export function`s, with props as `export interface XProps`. Use
+  `cn()` for conditional classes, `Box` / `Box.Header` for panels, and Tailwind v4
+  utilities. Mobile first, with `max-lg:` / `lg:` breakpoints as in `TraderList.tsx`.
+- Doc comments use `/** ... */` on DTO fields whose meaning isn't obvious.
+- Plugin: import pi types with `import type` only from `@earendil-works/pi-coding-agent`.
+  No runtime dependencies beyond Node ≥ 22 (global `WebSocket`, `fetch`, `crypto`).
+- Tests: `node --test` for the plugin and protocol, with one test per parser, crypto or
+  queue rule. For C#, a small xunit project is added only when logic warrants it (crypto, queue ordering).

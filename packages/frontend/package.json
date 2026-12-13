@@ -1,0 +1,37 @@
+{
+  "name": "@pi-aggregator/frontend",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "vite dev --port 3400",
+    "build": "vite build",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "fix": "biome check --write --unsafe .",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@pi-aggregator/design": "workspace:*",
+    "@pi-aggregator/protocol": "workspace:*",
+    "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/react-query": "^5.102.8",
+    "@tanstack/react-router": "^1.170.40",
+    "lucide-react": "^0.545.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "tailwindcss": "^4.1.18"
+  },
+  "devDependencies": {
+    "@tanstack/router-plugin": "^1.170.1",
+    "@types/node": "^25.6.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.0.0"
+  }
+}

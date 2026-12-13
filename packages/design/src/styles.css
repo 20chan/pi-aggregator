@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-main: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --color-bg: #e7e2db;
+  --color-fg: #1f1d1a;
+  --color-muted: #837d73;
+
+  --color-white: #e7e2db;
+  --color-black: #232320;
+
+  --color-red: #a93e41;
+  --color-green: #247424;
+  --color-yellow: #6f6c1b;
+  --color-blue: #3b6399;
+  --color-magenta: #654988;
+  --color-cyan: #306a69;
+
+  --color-bright-red: #e0a8a9;
+  --color-bright-green: #5fcd5f;
+  --color-bright-yellow: #c2be49;
+  --color-bright-blue: #a3b7dc;
+  --color-bright-magenta: #e1a3ce;
+  --color-bright-cyan: #71c4c1;
+
+  --header-height: 3rem;
+  --sidebar-width: 16rem;
+  --layout-padding: 0.5rem;
+  --layout-gap: 0.25rem;
+
+  --h-content-screen: calc(100vh - var(--header-height));
+
+  --scrollbar-padding: 0px;
+}
+
+@layer theme {
+  :root {
+    @variant lg {
+      --header-height: 3.5rem;
+      --layout-padding: 0.75rem;
+      --layout-gap: 0.5rem;
+    }
+  }
+}
+
+@variant dark {
+  --color-bg: #272420;
+  --color-fg: #ece8e4;
+  --color-muted: #9f9891;
+
+  --color-white: #272420;
+  --color-black: #ece8e4;
+
+  --color-black: #0f1214;
+  --color-green: #229f75;
+  --color-red: #ff303e;
+  --color-gray: #9e9e9e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+
+  font-family: var(--font-main);
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+
+  scrollbar-color: var(--color-muted) var(--color-bg);
+}
+
+body {
+  margin: 0;
+}
