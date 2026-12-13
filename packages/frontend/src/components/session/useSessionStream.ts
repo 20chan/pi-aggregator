@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { fetchMe, sessionPath } from '#/lib/api';
+import { api, fetchMe, sessionPath } from '#/lib/api';
 import type {
   EntryRow,
   PiMessage,
@@ -15,7 +15,6 @@ import type {
 export class SessionStream {
   entries = new Map<string, EntryRow>();
   state: SessionState | null = null;
-  /** The assistant message currently streaming, if any. */
   streaming: PiMessage | null = null;
   /** Running tool calls by toolCallId (cleared when their result entry arrives). */
   tools = new Map<string, ToolProgress>();
@@ -87,6 +86,9 @@ export function useSessionStream(hostId: string, sessionId: string) {
     let closed = false;
 
     const connect = () => {
+      if (closed) {
+        return;
+      }
       // EventSource resumes with Last-Event-ID itself; ?after= covers a fresh EventSource.
       source = new EventSource(
         `${sessionPath(hostId, sessionId)}/events?after=${stream.lastSeq}`,
@@ -118,7 +120,15 @@ export function useSessionStream(hostId: string, sessionId: string) {
         }
       };
     };
-    connect();
+    // Backlog over plain GET first: the service worker caches it, so the transcript reads offline.
+    void api<EntryRow[]>(`${sessionPath(hostId, sessionId)}/entries`)
+      .then((rows) => {
+        for (const row of rows) {
+          stream.onEntry(row);
+        }
+      })
+      .catch(() => {})
+      .finally(connect);
 
     return () => {
       closed = true;

@@ -7,7 +7,6 @@ export interface ContentBlocksProps {
   content: string | ContentBlock[] | undefined;
   /** toolResult messages by toolCallId, to render results inside their call. */
   results?: Map<string, PiMessage>;
-  /** Live progress of running tool calls by toolCallId. */
   tools?: Map<string, ToolProgress>;
 }
 

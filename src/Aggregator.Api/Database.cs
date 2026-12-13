@@ -22,7 +22,6 @@ public static partial class Database {
   // SQLite is synchronous underneath; connections are pooled, so open one per operation.
   public static SqliteConnection Root() => Open(RootPath);
 
-  // User dbs migrate lazily on first open.
   public static SqliteConnection User(string userId) {
     var path = UserPath(userId);
     _ = migratedUsers.GetOrAdd(userId, _ => new Lazy<bool>(() => {

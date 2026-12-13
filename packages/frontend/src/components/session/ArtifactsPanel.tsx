@@ -11,7 +11,6 @@ const formatSize = (bytes: number) =>
       ? `${(bytes / 1024).toFixed(1)} KB`
       : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-/** Images and files of the session; fetch any host file by path (owner only). */
 export function ArtifactsPanel({ connected }: { connected: boolean }) {
   const base = useSessionBase();
   const artifactUrl = useArtifactUrl();

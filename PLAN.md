@@ -18,7 +18,7 @@ relay). Neither supports team accounts or OIDC.
 | M1 enroll + live mirror | ✅ done | e2e: `node packages/plugin/test/e2e/run.ts` |
 | M2 drive + queue | ✅ done | |
 | M3 subagent children + artifacts | ✅ done | custom `sessionDir` children not covered (D19) |
-| M4 PWA + push | ⬜ todo | |
+| M4 PWA + push | 🟨 in progress | built + RFC 8291 vector test; not yet tried on a real phone |
 | M5 headless host daemon | ⬜ todo | |
 | M6 team sharing | ⬜ todo | |
 
@@ -295,8 +295,9 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - **Done when:** a subagent run shows as live children under its parent, and an image from the agent opens on the phone.
 
 **M4: PWA + push**
-- [ ] Manifest, service worker, offline read of cached transcripts
-- [ ] Web Push (VAPID) on settled, needs-input and error
+- [x] Manifest, icons, service worker (network-first API, cache-first assets/artifacts, cleared on logout), transcript backlog over cacheable GET
+- [x] Web Push (VAPID + aes128gcm, stdlib only) on done (queue empty), needs-input and error; settings toggle + test button
+- [ ] Verify install + notifications on Android Chrome and iOS Safari (home-screen app) over HTTPS
 - **Done when:** a long run finishing sends a notification to the phone.
 
 **M5: headless host daemon**
@@ -339,6 +340,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M4 (wip) · PWA + Web Push server/client. Fixed a startup crash from static init order across partial migration files (§11.2). Removed comments that only restated code; tightened the comment rule in §11.1. e2e 17/17 green.
 - 2026-12-14 · M3 · Subagent children tailed read-only (nested), images both ways as encrypted artifacts, host file fetch, gallery. e2e: image prompt round trip + artifact files not plaintext, file fetch, child tailing + read-only enforcement.
 - 2026-12-14 · M2 · Drive from the web: send/steer/queue (edit, reorder, delete), stop / stop + clear, model + thinking, compact, retention settings + daily job, mirror delete, session titles. e2e covers queue order after edit/reorder/delete, steer, abort+clear, models, retention validation. Found and fixed a dispatch deadlock (D17).
 - 2026-12-14 · M1 · Pairing + host socket + encrypted mirror + SSE + overview/hosts/transcript UI. e2e passes against pi 1.4.0 (pair, live session, entries/deltas/busy, SSE resume, no plaintext in user db, offline on exit). Screenshots checked at 390px. Session titles fall back to cwd (no first-message title yet).
@@ -355,7 +357,10 @@ TypeScript/React. When in doubt, copy the nearest existing file.
 
 ### 11.1 General
 - 2-space indent, LF line endings, UTF-8, final newline, no trailing whitespace (`.editorconfig`).
-- Comments explain **why**, in one line where possible. No commented-out code in new files.
+- Comments only for what the code can't say: a non-obvious reason, constraint, security
+  decision, or format/unit of a value. No comments that restate a name, summarize the next
+  lines, or describe a component ("Shared control styles", "Mirrors the session"). When in
+  doubt, leave it out. One line where possible; no commented-out code.
 - Keep the code to the smallest change that solves the task. No speculative options or
   layers. A known limit gets a `// shortcut: <limit>, <when to upgrade>` comment.
 - Never log prompt or output content, tokens or keys.
@@ -405,6 +410,8 @@ TypeScript/React. When in doubt, copy the nearest existing file.
 - Cross-cutting events use the static `EventDispatcher`, as in retsuko. Background jobs use Coravel.
 - Migrations: `migrations/{unixTs}_{Name}.cs`, a `static partial class Migrations`, applied
   in order and recorded in a `migration` table. User dbs migrate lazily when first opened.
+  Each new migration is a `static Migration X => new(...)` property listed in the `Root` /
+  `User` arrays (a field would race the arrays' initializer in another file).
 - Config comes from environment variables (`Environment.GetEnvironmentVariable`) with
   `appsettings.json` for non-secrets. Top-level constants are `UPPER_SNAKE` `const`s.
 

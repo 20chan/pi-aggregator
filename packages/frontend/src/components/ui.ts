@@ -1,4 +1,3 @@
-/** Shared control styles (same look as @example's forms). */
 export const inputClass =
   'bg-transparent border border-muted px-1 min-w-0 focus:outline-none focus:border-fg';
 

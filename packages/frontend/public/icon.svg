@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="pi aggregator">
+  <title>pi aggregator</title>
+  <rect width="512" height="512" rx="96" fill="#272420"/>
+  <path d="M136 176h240M200 176v176M312 176v148c0 20 12 28 32 28" fill="none" stroke="#ece8e4" stroke-width="44" stroke-linecap="round"/>
+  <circle cx="388" cy="124" r="28" fill="#229f75"/>
+</svg>

@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-/** Keeps host/session lists fresh: the server nudges on any change of a visible host. */
 export function useHostEvents() {
   const queryClient = useQueryClient();
 

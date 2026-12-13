@@ -25,7 +25,6 @@ const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
 
 type Model = NonNullable<ExtensionContext['model']>;
 
-/** Mirrors the one session this pi runtime is running and executes web commands on it. */
 export class Mirror {
   private sent = new Set<string>();
   private known = false;

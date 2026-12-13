@@ -3,7 +3,7 @@ using Aggregator.Plugins;
 
 namespace Aggregator;
 
-// Who may see or drive a host's sessions. Unknown and forbidden look the same (404) so ids don't leak.
+// Unknown and forbidden look the same (404) so ids don't leak.
 public static class Access {
   public const string READ = "read";
   public const string DRIVE = "drive";

@@ -226,7 +226,6 @@ export class ChildTailer {
   }
 }
 
-/** All *.jsonl below root (missing root = none). */
 export async function findSessionFiles(
   root: string,
   maxDepth: number,

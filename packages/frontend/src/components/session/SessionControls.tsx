@@ -11,7 +11,6 @@ import type { SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
 import { ArtifactsPanel } from './ArtifactsPanel';
 
-/** Model / thinking pickers and session actions, behind a toggle to keep the phone view clean. */
 export function SessionControls({
   base,
   state,

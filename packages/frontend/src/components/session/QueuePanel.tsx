@@ -116,7 +116,6 @@ function QueueRow({
   );
 }
 
-/** Prompts waiting for the agent to finish; editable until they are sent. */
 export function QueuePanel({
   base,
   queue,

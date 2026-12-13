@@ -2,6 +2,7 @@ namespace Aggregator;
 
 public static partial class Migrations {
   public static readonly Migration[] Root = [
+    ROOT_PUSH,
     new(1797178331, "Init", (conn, tx) => {
       Exec(conn, tx, @"CREATE TABLE user (
         id TEXT PRIMARY KEY,

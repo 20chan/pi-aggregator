@@ -5,7 +5,6 @@ import { blocksOf, ImageBlock } from './ImageBlock';
 
 type ToolCall = Extract<ContentBlock, { type: 'toolCall' }>;
 
-/** One-line summary of the arguments of common pi tools. */
 export function toolSummary(args: Record<string, unknown>) {
   const pick = (key: string) =>
     typeof args?.[key] === 'string' ? (args[key] as string) : undefined;

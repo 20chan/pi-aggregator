@@ -22,7 +22,6 @@ public static class PairingCode {
     return ($"{raw[..4]}-{raw[4..]}", expiresAt);
   }
 
-  // Single use: returns the owner once, then null.
   public static async Task<string?> Consume(string code) {
     var raw = Normalize(code);
     if (raw.Length != 8) {

@@ -158,7 +158,6 @@ public record struct Session(
     return result.ToArray();
   }
 
-  // After a restart nothing is connected yet.
   public static async Task MarkAllOffline(string userId) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();

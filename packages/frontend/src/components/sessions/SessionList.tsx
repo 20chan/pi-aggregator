@@ -55,7 +55,6 @@ export interface SessionListProps {
   sessions: SessionSummary[];
 }
 
-/** Sessions grouped by host; pi-subagents children nested under their parent. */
 export function SessionList({ hosts, sessions }: SessionListProps) {
   const ids = new Set(sessions.map((s) => s.id));
   const childrenOf = new Map<string, SessionSummary[]>();

@@ -95,6 +95,10 @@ public static class HostSocket {
           var seq = await Entry.Insert(userId, sessionId, stored);
           if (seq != null) {
             any = true;
+            if (stored.TryGetProperty("message", out var m) && m.TryGetProperty("stopReason", out var stop) && stop.GetString() == "error"
+              && HostHub.Get(userId, sessionId) is { } errored && errored.connection == connection) {
+              Plugins.Notifier.OnError(errored, m.TryGetProperty("errorMessage", out var em) ? em.GetString() : null, logger);
+            }
             Events.Publish(topic, new SseEvent("entry", $"{{\"seq\":{seq},\"entry\":{stored.GetRawText()}}}", seq));
           }
         }
@@ -110,7 +114,9 @@ public static class HostSocket {
         if (live == null || live.connection != connection) {
           break;
         }
+        var previous = live.state;
         live.state = message.GetProperty("state").Deserialize<LiveState>(JsonSerializerOptions.Web)!;
+        Plugins.Notifier.OnState(live, previous, logger);
         if (live.state.busy) {
           live.dispatching = false;
         }
@@ -149,6 +155,7 @@ public static class HostSocket {
         var live = HostHub.Get(userId, message.GetProperty("sessionId").GetString()!);
         if (live != null && live.connection == connection) {
           live.uiRequest = message.GetProperty("request").Clone();
+          Plugins.Notifier.OnUiRequest(live, logger);
           await PublishState(userId, live.info.id);
         }
         break;

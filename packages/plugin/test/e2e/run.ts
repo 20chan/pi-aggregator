@@ -16,7 +16,10 @@ type Summary = {
 };
 type EntryRow = {
   seq: number;
-  entry: { type: string; message?: { role: string; content: unknown } };
+  entry: {
+    type: string;
+    message?: { role: string; content: unknown; stopReason?: string };
+  };
 };
 
 const text = (content: unknown) =>
@@ -320,64 +323,150 @@ try {
     'base64',
   );
 
-  await step('image prompt: upload, send, stored as an encrypted artifact', async () => {
-    const { id } = await web.upload(`${base()}/artifacts`, PNG, 'image/png', 'dot.png');
-    await web.req('POST', `${base()}/prompt`, { text: 'look', artifactIds: [id], mode: 'queue' });
-    const row = await waitFor('image entry', async () =>
-      (await entriesOf()).find(
-        (r) => r.entry.message?.role === 'user' && Array.isArray(r.entry.message.content) && text(r.entry.message.content) === 'look',
-      ),
-    );
-    const image = (row.entry.message?.content as { type: string; artifactId?: string; data?: string }[]).find((c) => c.type === 'image');
-    assert.ok(image?.artifactId && !image.data, 'image moved out of the entry');
-    assert.deepEqual(await web.bytes(`${base()}/artifacts/${image.artifactId}`), PNG);
-    const { readdirSync, readFileSync } = await import('node:fs');
-    const files = readdirSync(`${server.dbDir}/artifacts`, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
-    assert.ok(files.length > 0);
-    for (const f of files) {
-      assert.ok(!readFileSync(`${f.parentPath}/${f.name}`).includes(PNG.subarray(0, 8)), 'artifact stored in plaintext');
-    }
-    await waitIdle();
-  });
+  await step(
+    'image prompt: upload, send, stored as an encrypted artifact',
+    async () => {
+      const { id } = await web.upload(
+        `${base()}/artifacts`,
+        PNG,
+        'image/png',
+        'dot.png',
+      );
+      await web.req('POST', `${base()}/prompt`, {
+        text: 'look',
+        artifactIds: [id],
+        mode: 'queue',
+      });
+      const row = await waitFor('image entry', async () =>
+        (await entriesOf()).find(
+          (r) =>
+            r.entry.message?.role === 'user' &&
+            Array.isArray(r.entry.message.content) &&
+            text(r.entry.message.content) === 'look',
+        ),
+      );
+      const image = (
+        (row.entry.message?.content ?? []) as {
+          type: string;
+          artifactId?: string;
+          data?: string;
+        }[]
+      ).find((c) => c.type === 'image');
+      assert.ok(
+        image?.artifactId && !image.data,
+        'image moved out of the entry',
+      );
+      assert.deepEqual(
+        await web.bytes(`${base()}/artifacts/${image.artifactId}`),
+        PNG,
+      );
+      const { readdirSync, readFileSync } = await import('node:fs');
+      const files = readdirSync(`${server.dbDir}/artifacts`, {
+        recursive: true,
+        withFileTypes: true,
+      }).filter((f) => f.isFile());
+      assert.ok(files.length > 0);
+      for (const f of files) {
+        assert.ok(
+          !readFileSync(`${f.parentPath}/${f.name}`).includes(
+            PNG.subarray(0, 8),
+          ),
+          'artifact stored in plaintext',
+        );
+      }
+      await waitIdle();
+    },
+  );
 
   await step('fetch a file from the host', async () => {
     const { writeFile } = await import('node:fs/promises');
     await writeFile(`${session?.cwd}/notes.txt`, 'hello from the host');
-    const file = await web.req<{ id: string; name: string }>('POST', `${base()}/files`, { path: 'notes.txt' });
+    const file = await web.req<{ id: string; name: string }>(
+      'POST',
+      `${base()}/files`,
+      { path: 'notes.txt' },
+    );
     assert.equal(file.name, 'notes.txt');
-    assert.equal((await web.bytes(`${base()}/artifacts/${file.id}`)).toString(), 'hello from the host');
-    await assert.rejects(web.req('POST', `${base()}/files`, { path: 'missing.txt' }), /502/);
+    assert.equal(
+      (await web.bytes(`${base()}/artifacts/${file.id}`)).toString(),
+      'hello from the host',
+    );
+    await assert.rejects(
+      web.req('POST', `${base()}/files`, { path: 'missing.txt' }),
+      /502/,
+    );
     const list = await web.req<{ id: string }[]>('GET', `${base()}/artifacts`);
     assert.ok(list.some((a) => a.id === file.id));
   });
 
-  await step('subagent children are tailed as read-only nested sessions', async () => {
-    const state = await pi?.request({ type: 'get_state' });
-    const parentFile = (state as { data: { sessionFile: string } }).data.sessionFile;
-    const { mkdir, writeFile } = await import('node:fs/promises');
-    const dir = `${parentFile.replace(/\.jsonl$/, '')}/run-abc/run-0`;
-    await mkdir(dir, { recursive: true });
-    const lines = [
-      { type: 'session', version: 3, id: 'child-1', timestamp: '', cwd: session?.cwd, parentSession: parentFile },
-      { type: 'message', id: 'c1', parentId: null, timestamp: '', message: { role: 'user', content: 'child task', timestamp: 1 } },
-      { type: 'message', id: 'c2', parentId: 'c1', timestamp: '', message: { role: 'assistant', content: [{ type: 'text', text: 'child done' }], timestamp: 2 } },
-    ];
-    await writeFile(`${dir}/session.jsonl`, `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  await step(
+    'subagent children are tailed as read-only nested sessions',
+    async () => {
+      const state = await pi?.request({ type: 'get_state' });
+      const parentFile = (state as { data: { sessionFile: string } }).data
+        .sessionFile;
+      const { mkdir, writeFile } = await import('node:fs/promises');
+      const dir = `${parentFile.replace(/\.jsonl$/, '')}/run-abc/run-0`;
+      await mkdir(dir, { recursive: true });
+      const lines = [
+        {
+          type: 'session',
+          version: 3,
+          id: 'child-1',
+          timestamp: '',
+          cwd: session?.cwd,
+          parentSession: parentFile,
+        },
+        {
+          type: 'message',
+          id: 'c1',
+          parentId: null,
+          timestamp: '',
+          message: { role: 'user', content: 'child task', timestamp: 1 },
+        },
+        {
+          type: 'message',
+          id: 'c2',
+          parentId: 'c1',
+          timestamp: '',
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'child done' }],
+            timestamp: 2,
+          },
+        },
+      ];
+      await writeFile(
+        `${dir}/session.jsonl`,
+        `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`,
+      );
 
-    const child = await waitFor('child session', async () =>
-      (await web.req<(Summary & { parentSessionId: string; readOnly: boolean; runId: string })[]>('GET', '/api/sessions')).find((s) => s.id === 'child-1'),
-    );
-    assert.equal(child.parentSessionId, session?.id);
-    assert.equal(child.runId, 'run-abc');
-    assert.ok(child.readOnly);
-    const childBase = `/api/hosts/${session?.hostId}/sessions/child-1`;
-    const rows = await waitFor('child entries', async () => {
-      const r = await web.req<EntryRow[]>('GET', `${childBase}/entries`);
-      return r.length === 2 && r;
-    });
-    assert.equal(text(rows[1].entry.message?.content), 'child done');
-    await assert.rejects(web.req('POST', `${childBase}/prompt`, { text: 'x', mode: 'now' }), /409/);
-  });
+      const child = await waitFor('child session', async () =>
+        (
+          await web.req<
+            (Summary & {
+              parentSessionId: string;
+              readOnly: boolean;
+              runId: string;
+            })[]
+          >('GET', '/api/sessions')
+        ).find((s) => s.id === 'child-1'),
+      );
+      assert.equal(child.parentSessionId, session?.id);
+      assert.equal(child.runId, 'run-abc');
+      assert.ok(child.readOnly);
+      const childBase = `/api/hosts/${session?.hostId}/sessions/child-1`;
+      const rows = await waitFor('child entries', async () => {
+        const r = await web.req<EntryRow[]>('GET', `${childBase}/entries`);
+        return r.length === 2 && r;
+      });
+      assert.equal(text(rows[1].entry.message?.content), 'child done');
+      await assert.rejects(
+        web.req('POST', `${childBase}/prompt`, { text: 'x', mode: 'now' }),
+        /409/,
+      );
+    },
+  );
 
   await step('session goes offline when pi exits', async () => {
     pi?.stop();

@@ -3,6 +3,7 @@ import { Page } from '@pi-aggregator/design/layouts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { NotificationsBox } from '#/components/settings/NotificationsBox';
 import { buttonClass, inputClass } from '#/components/ui';
 import { logout, setRetention } from '#/lib/api';
 
@@ -44,6 +45,7 @@ function RouteComponent() {
           log out
         </button>
       </Box>
+      <NotificationsBox />
       <Box>
         <Box.Header title="transcript retention" uppercase />
         <p className="text-muted text-sm mb-2">

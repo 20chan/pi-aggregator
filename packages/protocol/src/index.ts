@@ -155,6 +155,5 @@ export interface ResumableSession {
   modifiedAt: string;
 }
 
-/** Hard caps shared by both sides. */
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
 export const MAX_READ_FILE_BYTES = 20 * 1024 * 1024;

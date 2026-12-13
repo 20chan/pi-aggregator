@@ -50,6 +50,10 @@ public static class Crypto {
   }
 
   public static byte[] NewDek() => RandomNumberGenerator.GetBytes(32);
+
+  // Server-wide secrets (not user data), sealed directly with the master key.
+  public static byte[] SealServer(string aad, byte[] plain) => Encrypt(Kek, plain, $"server:{aad}");
+  public static byte[] OpenServer(string aad, byte[] blob) => Decrypt(Kek, blob, $"server:{aad}");
   public static byte[] WrapDek(string userId, byte[] dek) => Encrypt(Kek, dek, $"dek:{userId}");
   public static byte[] UnwrapDek(string userId, byte[] wrapped) => Decrypt(Kek, wrapped, $"dek:{userId}");
 
@@ -69,6 +73,11 @@ public static class Crypto {
   public static byte[] Hash(string secret) => SHA256.HashData(Encoding.UTF8.GetBytes(secret));
 
   public static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+  public static byte[] FromBase64Url(string text) {
+    var s = text.Replace('-', '+').Replace('_', '/');
+    return Convert.FromBase64String(s + new string('=', (4 - s.Length % 4) % 4));
+  }
 
   public static void ForgetDek(string userId) => deks.TryRemove(userId, out _);
 

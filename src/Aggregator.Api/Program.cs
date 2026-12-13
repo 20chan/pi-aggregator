@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 Crypto.Init(Env.MASTER_KEY);
 Database.Init();
 await Database.MarkAllSessionsOffline();
+await WebPush.Init();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddProblemDetails();

@@ -23,6 +23,10 @@ declare module '@tanstack/react-router' {
   }
 }
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/sw.js');
+}
+
 // biome-ignore lint/style/noNonNullAssertion: index.html always has #app
 createRoot(document.getElementById('app')!).render(
   <StrictMode>

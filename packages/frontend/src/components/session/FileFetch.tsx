@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchHostFile } from '#/lib/api';
 import { useArtifactUrl, useSessionBase } from './SessionBaseContext';
 
-/** "fetch" → copies the file from the host, then links to it. */
 export function FileFetch({ path }: { path: string }) {
   const base = useSessionBase();
   const artifactUrl = useArtifactUrl();

@@ -71,7 +71,6 @@ public class SessionController: Controller {
     }
   }
 
-  // Overview: a nudge whenever anything on a visible host changes.
   [HttpGet("events")]
   public async Task HostEvents() {
     var topics = (await VisibleHosts()).Select(h => Sockets.Events.HostTopic(h.id)).ToArray();
