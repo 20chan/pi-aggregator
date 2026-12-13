@@ -1,0 +1,9 @@
+**/node_modules
+**/bin
+**/obj
+**/dist
+.git
+db
+src/Aggregator.Api/wwwroot
+src/Aggregator.Tests
+.env

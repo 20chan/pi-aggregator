@@ -5,6 +5,7 @@ using Aggregator.Sockets;
 using Coravel;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 
 Crypto.Init(Env.MASTER_KEY);
@@ -19,9 +20,14 @@ builder.Services.AddScheduler();
 builder.Services.AddControllers();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options => {
-  // Default KnownProxies is loopback only: a reverse proxy on the same machine (caddy).
   options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+  // Loopback is trusted by default; in a container the proxy arrives from the docker network instead.
+  foreach (var network in Env.TRUSTED_PROXIES) {
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+  }
 });
+// Default key storage is the container's home dir: every restart would log everyone out.
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(Env.DB_DIR, "keys")));
 
 if (Env.AUTH_CLIENT_ID == "" && !(Env.DEV_LOGIN && builder.Environment.IsDevelopment())) {
   throw new InvalidOperationException("AUTH_CLIENT_ID / AUTH_CLIENT_SECRET are required (or AGG_DEV_LOGIN=1 in Development)");

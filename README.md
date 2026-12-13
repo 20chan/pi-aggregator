@@ -82,11 +82,29 @@ AGG_E2E_DIST=1 node packages/plugin/test/e2e/run.ts                     # same, 
 | `AGG_DB_DIR` | `../../db` | `root.db`, `users/*.db`, `artifacts/` |
 | `AUTH_AUTHORITY` | `https://auth.example.com` | OIDC issuer |
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | — | OIDC client |
+| `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |
 | `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |
 | `AGG_VAPID_SUBJECT` | `mailto:admin@localhost` | contact for Web Push services; set a real `mailto:` |
 
-## Production
+## Production (docker compose)
 
-`pnpm -r build` writes the SPA into `src/Aggregator.Api/wwwroot`; then
-`dotnet publish src/Aggregator.Api -c Release`. Put it behind TLS (e.g. caddy on the same
-machine; forwarded headers are trusted from loopback only).
+```sh
+cp .env.example .env      # fill in AGG_MASTER_KEY, AUTH_CLIENT_ID, AUTH_CLIENT_SECRET
+docker compose up -d --build
+```
+
+The server listens on `127.0.0.1:5400`; put TLS in front, e.g. caddy on the host:
+
+```
+agg.example.com {
+  reverse_proxy 127.0.0.1:5400
+}
+```
+
+Everything persistent (sqlite dbs, encrypted artifacts, login cookie keys) is in the `data`
+volume. Back it up together with `AGG_MASTER_KEY`; neither is useful without the other.
+`X-Forwarded-*` headers are trusted from the compose network (`AGG_SUBNET`, default
+`10.240.88.0/24`), which is how the host's proxy reaches the container.
+
+Without docker: `pnpm -r build` writes the SPA into `src/Aggregator.Api/wwwroot`, then
+`dotnet publish src/Aggregator.Api -c Release`; set `AGG_TRUSTED_PROXIES` if the proxy isn't on loopback.

@@ -8,6 +8,9 @@ public static class Env {
   public static readonly string AUTH_CLIENT_ID = Get("AUTH_CLIENT_ID") ?? "";
   public static readonly string AUTH_CLIENT_SECRET = Get("AUTH_CLIENT_SECRET") ?? "";
 
+  // CIDRs whose X-Forwarded-* headers are trusted, e.g. "172.16.0.0/12" for a proxy on a docker network.
+  public static readonly string[] TRUSTED_PROXIES = (Get("AGG_TRUSTED_PROXIES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
   // Development only: /api/auth/dev-login signs in without OIDC.
   public static readonly bool DEV_LOGIN = Get("AGG_DEV_LOGIN") == "1";
 
