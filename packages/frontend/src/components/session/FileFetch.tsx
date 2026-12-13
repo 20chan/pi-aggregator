@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { use } from 'react';
 import { fetchHostFile } from '#/lib/api';
-import { useArtifactUrl, useSessionBase } from './SessionBaseContext';
+import {
+  AccessContext,
+  useArtifactUrl,
+  useSessionBase,
+} from './SessionBaseContext';
 
 export function FileFetch({ path }: { path: string }) {
   const base = useSessionBase();
@@ -12,6 +17,9 @@ export function FileFetch({ path }: { path: string }) {
       queryClient.invalidateQueries({ queryKey: ['artifacts', base] }),
   });
 
+  if (use(AccessContext) !== 'owner') {
+    return null;
+  }
   if (fetchFile.data) {
     return (
       <a

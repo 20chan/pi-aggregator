@@ -8,21 +8,26 @@ import {
   setModel,
   stopSession,
 } from '#/lib/api';
-import type { SessionState } from '#/lib/dtos';
+import type { Access, SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
 import { ArtifactsPanel } from './ArtifactsPanel';
 
 export function SessionControls({
   base,
   state,
+  access,
 }: {
   base: string;
   state: SessionState | null;
+  access: Access;
 }) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const drivable = Boolean(state?.connected && !state.readOnly);
+  const owner = access === 'owner';
+  const drivable = Boolean(
+    state?.connected && !state.readOnly && access !== 'read',
+  );
 
   const models = useQuery({
     queryKey: ['models', base],
@@ -106,7 +111,7 @@ export function SessionControls({
                 compact
               </button>
             )}
-            {state?.daemon && state.connected && (
+            {owner && state?.daemon && state.connected && (
               <button
                 type="button"
                 className={dangerButtonClass}
@@ -124,7 +129,7 @@ export function SessionControls({
                 stop process
               </button>
             )}
-            {!state?.connected && (
+            {owner && !state?.connected && (
               <button
                 type="button"
                 className={dangerButtonClass}
@@ -146,7 +151,7 @@ export function SessionControls({
           {error && <div className="text-red">{error.message}</div>}
           <div className="border-t border-muted pt-1">
             <div className="text-muted mb-1">images &amp; files</div>
-            <ArtifactsPanel connected={Boolean(state?.connected)} />
+            <ArtifactsPanel canFetch={owner && Boolean(state?.connected)} />
           </div>
         </div>
       )}

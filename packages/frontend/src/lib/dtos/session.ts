@@ -1,4 +1,5 @@
 import type { LiveState, ToolProgress } from '@pi-aggregator/protocol';
+import type { Access } from './host';
 
 export type { LiveState, ToolProgress };
 
@@ -23,6 +24,7 @@ export interface SessionState {
 
 export interface SessionSummary extends SessionState {
   id: string;
+  access: Access;
   hostId: string;
   hostName: string;
   parentSessionId: string | null;

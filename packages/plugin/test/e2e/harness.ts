@@ -141,6 +141,7 @@ export class Web {
   sse(path: string) {
     const events: { event: string; data: unknown; id?: string }[] = [];
     const controller = new AbortController();
+    const result = { events, done: false, stop: () => controller.abort() };
     void (async () => {
       const resp = await fetch(`${this.url}${path}`, {
         headers: { cookie: this.cookie },
@@ -174,8 +175,12 @@ export class Web {
           index = buffer.indexOf('\n\n');
         }
       }
-    })().catch(() => {});
-    return { events, stop: () => controller.abort() };
+    })()
+      .catch(() => {})
+      .finally(() => {
+        result.done = true;
+      });
+    return result;
   }
 }
 

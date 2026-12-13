@@ -669,6 +669,108 @@ try {
     await web.req('POST', `${managedBase()}/stop`);
     await waitFor('stopped', async () => !(await get()).connected);
   });
+  // Team sharing (M6). The resumed first session is still live.
+  const bob = new Web(server.url);
+  const firstBase = () => `/api/hosts/${hostId()}/sessions/${firstSession()}`;
+
+  await step('other users see nothing until shared', async () => {
+    await bob.login('bob');
+    assert.deepEqual(await bob.req('GET', '/api/sessions'), []);
+    await assert.rejects(bob.req('GET', firstBase()), /404/);
+    await assert.rejects(
+      web.req('PUT', `/api/hosts/${hostId()}/shares`, {
+        email: 'nobody@dev.local',
+        level: 'read',
+      }),
+      /404/,
+    );
+  });
+
+  await step('read share: watch, but not drive or manage', async () => {
+    await web.req('PUT', `/api/hosts/${hostId()}/shares`, {
+      email: 'bob@dev.local',
+      level: 'read',
+    });
+    const list = await bob.req<(Summary & { access: string })[]>(
+      'GET',
+      '/api/sessions',
+    );
+    assert.ok(list.some((s) => s.id === firstSession() && s.access === 'read'));
+    assert.ok(
+      (await bob.req<EntryRow[]>('GET', `${firstBase()}/entries`)).length > 0,
+    );
+    await assert.rejects(
+      bob.req('POST', `${firstBase()}/prompt`, { text: 'x', mode: 'now' }),
+      /403/,
+    );
+    await assert.rejects(
+      bob.req('POST', `${firstBase()}/files`, { path: 'notes.txt' }),
+      /403/,
+    );
+    await assert.rejects(
+      bob.req('GET', `/api/hosts/${hostId()}/shares`),
+      /403/,
+    );
+    await assert.rejects(
+      bob.req('POST', `/api/hosts/${hostId()}/spawn`, { cwd: '/' }),
+      /403/,
+    );
+  });
+
+  await step(
+    'drive share: prompts work and land in the owner audit log',
+    async () => {
+      await web.req('PUT', `/api/hosts/${hostId()}/shares`, {
+        email: 'bob@dev.local',
+        level: 'drive',
+      });
+      await bob.req('POST', `${firstBase()}/prompt`, {
+        text: 'from bob',
+        mode: 'queue',
+      });
+      await waitFor('bob reply', async () =>
+        (await managedTexts(firstSession())).some(
+          ([, , t]) => t === 'echo: from bob',
+        ),
+      );
+      await assert.rejects(
+        bob.req('POST', `${firstBase()}/files`, { path: 'notes.txt' }),
+        /403/,
+      );
+      const audit = await web.req<{ userName: string; action: string }[]>(
+        'GET',
+        `/api/hosts/${hostId()}/audit`,
+      );
+      assert.ok(
+        audit.some((a) => a.userName === 'bob' && a.action === 'prompt.queue'),
+      );
+      assert.ok(
+        !JSON.stringify(audit).includes('from bob'),
+        'audit must not hold prompt text',
+      );
+      await assert.rejects(
+        bob.req('GET', `/api/hosts/${hostId()}/audit`),
+        /403/,
+      );
+    },
+  );
+
+  await step('unsharing cuts an open stream and hides the host', async () => {
+    const sse = bob.sse(`${firstBase()}/events`);
+    await waitFor('bob stream', async () =>
+      sse.events.some((e) => e.event === 'state'),
+    );
+    const shares = await web.req<{ userId: string }[]>(
+      'GET',
+      `/api/hosts/${hostId()}/shares`,
+    );
+    await web.req(
+      'DELETE',
+      `/api/hosts/${hostId()}/shares/${shares[0].userId}`,
+    );
+    await assert.rejects(bob.req('GET', firstBase()), /404/);
+    await waitFor('stream closed', async () => sse.done, 30_000);
+  });
 } finally {
   daemon?.kill('SIGTERM');
   pi?.stop();

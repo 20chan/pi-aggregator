@@ -74,6 +74,26 @@ public record struct Host(
     return result.ToArray();
   }
 
+  // Own hosts and hosts shared with the user, with the user's access level.
+  public static async Task<(Host host, string level)[]> ListVisible(string userId) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = $@"SELECT {COLUMNS}, 'owner' FROM host WHERE userId = $userId
+      UNION ALL
+      SELECT h.id, h.userId, h.name, h.lastSeenAt, h.revokedAt, h.createdAt, a.level
+      FROM host h JOIN host_acl a ON a.hostId = h.id
+      WHERE a.userId = $userId AND h.revokedAt IS NULL
+      ORDER BY createdAt";
+    command.Parameters.AddWithValue("$userId", userId);
+
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new List<(Host, string)>();
+    while (reader.Read()) {
+      result.Add((Read(reader), reader.GetString(6)));
+    }
+    return result.ToArray();
+  }
+
   public static async Task<bool> Rename(string userId, string id, string name) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();

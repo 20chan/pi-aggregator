@@ -20,7 +20,7 @@ relay). Neither supports team accounts or OIDC.
 | M3 subagent children + artifacts | ✅ done | custom `sessionDir` children not covered (D19) |
 | M4 PWA + push | 🟨 in progress | built + RFC 8291 vector test; not yet tried on a real phone |
 | M5 headless host daemon | ✅ done | |
-| M6 team sharing | ⬜ todo | |
+| M6 team sharing | ✅ done | |
 
 Legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸ parked
 
@@ -310,7 +310,9 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - **Done when:** an agent is started from the phone on a machine with no pi open.
 
 **M6: team sharing**
-- [ ] `host_acl` (read / drive), share UI, audit view
+- [x] `host_acl` (read = watch, drive = watch + prompt) by teammate email; share UI on `/hosts`; per-host activity (audit) view
+- [x] Owner-only: pairing, rename/revoke, share, spawn/resume/stop, host file fetch, delete mirror. Drive: prompt/queue/abort/model/compact/fork/dialogs/uploads
+- [x] Removing a share closes the teammate's open transcript stream within one heartbeat (20 s)
 - **Done when:** a teammate watches my session read-only.
 
 ## 9. Decisions
@@ -339,6 +341,8 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D21 | Daemon children load the daemon's own plugin (`-e`); `PI_AGG_PLUGIN` makes any other installed copy stay inactive; children report `managedBy` = daemon processId | pi loads two copies side by side (commands become `agg:1`/`agg:2`); dialogs must route to the daemon that owns the process |
 | D22 | A dialog is cleared when the daemon reports it closed or the plugin's `waitingUi` goes non-null → null; daemon dialogs that arrive before the session announces are held | pi resolves timed-out dialogs without telling the client; spawn and announce race |
 | D23 | Plugin package is bundled (rolldown) with `@earendil-works/*` external; installed from a path or npm | The private protocol package must not be a runtime dependency; pi requires its own package to stay external |
+| D24 | No access → 404 (host "doesn't exist"); some access but too little → 403 | Ids don't leak to strangers; teammates get a clear reason |
+| D25 | Shared users read through the owner's DEK on the server; nothing is re-encrypted per viewer | The server already holds every DEK (§5.3 threat model); per-viewer keys would only add copies |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -348,6 +352,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M6 · Host sharing (watch / watch + prompt) by email, owner-only actions, activity log with names, stream cut on unshare. e2e 28/28 (second user: hidden until shared, read 403s, drive prompt + audit without content, unshare closes SSE).
 - 2026-12-14 · M5 · Host daemon (`pi-agg host`): spawn/resume/stop headless pi, web-answered extension dialogs, fork-to-edit, `/new` page. Plugin bundled to `dist/`. e2e 24/24 on sources and on the bundle.
 - 2026-12-14 · M4 (wip) · PWA + Web Push server/client. Fixed a startup crash from static init order across partial migration files (§11.2). Removed comments that only restated code; tightened the comment rule in §11.1. e2e 17/17 green.
 - 2026-12-14 · M3 · Subagent children tailed read-only (nested), images both ways as encrypted artifacts, host file fetch, gallery. e2e: image prompt round trip + artifact files not plaintext, file fetch, child tailing + read-only enforcement.

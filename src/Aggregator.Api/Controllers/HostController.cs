@@ -13,16 +13,22 @@ namespace Aggregator.Controllers;
 public class HostController: Controller {
   [HttpGet("")]
   public async Task<IActionResult> List() {
-    var hosts = await Host.List(HttpContext.User.UserId());
-    return Ok(hosts.Select(h => new {
-      h.id,
-      h.name,
-      h.lastSeenAt,
-      h.revokedAt,
-      h.createdAt,
-      online = HostHub.IsOnline(h.id),
-      daemon = HostHub.Daemon(h.id) != null,
-    }));
+    var result = new List<object>();
+    foreach (var (h, access) in await Host.ListVisible(HttpContext.User.UserId())) {
+      var owner = access == Access.OWNER ? null : await Aggregator.User.Get(h.userId);
+      result.Add(new {
+        h.id,
+        h.name,
+        h.lastSeenAt,
+        h.revokedAt,
+        h.createdAt,
+        access,
+        ownerName = owner?.name,
+        online = HostHub.IsOnline(h.id),
+        daemon = HostHub.Daemon(h.id) != null,
+      });
+    }
+    return Ok(result);
   }
 
   [HttpPost("pairing-codes")]
@@ -56,7 +62,7 @@ public class HostController: Controller {
 
   [HttpGet("{id}/resumable")]
   public async Task<IActionResult> Resumable(string id) {
-    var host = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
     var result = await RequireDaemon(host.id).Request(new JsonObject { ["type"] = "listResumable" });
     return Content(result.GetRawText(), "application/json");
   }
@@ -66,7 +72,7 @@ public class HostController: Controller {
   // Starts a headless pi on the host (new session in cwd, or resumes sessionFile).
   [HttpPost("{id}/spawn")]
   public async Task<IActionResult> Spawn(string id, [FromBody] SpawnRequest req) {
-    var host = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
     var daemon = RequireDaemon(host.id);
     await Audit.Add(HttpContext.User.UserId(), host.id, null, req.sessionFile == null ? "spawn" : "resume");
     var cmd = new JsonObject { ["type"] = "spawn", ["cwd"] = req.cwd };
@@ -75,6 +81,50 @@ public class HostController: Controller {
     }
     var result = await daemon.Request(cmd, TimeSpan.FromSeconds(90));
     return Content(result.GetRawText(), "application/json");
+  }
+
+  [HttpGet("{id}/shares")]
+  public async Task<IActionResult> Shares(string id) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    return Ok(await HostAcl.List(host.id));
+  }
+
+  public record ShareRequest([Required] string email, [Required] string level);
+
+  [HttpPut("{id}/shares")]
+  public async Task<IActionResult> Share(string id, [FromBody] ShareRequest req) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    if (req.level is not (Access.READ or Access.DRIVE)) {
+      return BadRequest(new { error = "level must be read or drive" });
+    }
+    var user = await Aggregator.User.GetByEmail(req.email.Trim());
+    if (user == null) {
+      return NotFound(new { error = "no user with that email; they need to log in once first" });
+    }
+    if (user.Value.id == host.userId) {
+      return BadRequest(new { error = "that's you" });
+    }
+    await HostAcl.Set(host.id, user.Value.id, req.level);
+    await Audit.Add(HttpContext.User.UserId(), host.id, null, $"share.{req.level} {user.Value.email}");
+    HostSocket.PublishHost(host.id, "host", null);
+    return NoContent();
+  }
+
+  [HttpDelete("{id}/shares/{userId}")]
+  public async Task<IActionResult> Unshare(string id, string userId) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    if (!await HostAcl.Remove(host.id, userId)) {
+      return NotFound();
+    }
+    var removed = await Aggregator.User.Get(userId);
+    await Audit.Add(HttpContext.User.UserId(), host.id, null, $"unshare {removed?.email ?? userId}");
+    return NoContent();
+  }
+
+  [HttpGet("{id}/audit")]
+  public async Task<IActionResult> AuditLog(string id) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    return Ok(await Audit.ListForHost(host.id, 200));
   }
 
   static HostConnection RequireDaemon(string hostId) =>

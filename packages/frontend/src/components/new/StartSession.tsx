@@ -8,7 +8,7 @@ import { formatAgo, shortPath } from '#/lib/utils';
 import { buttonClass, inputClass } from '../ui';
 
 export function StartSession({ hosts }: { hosts: HostSummary[] }) {
-  const daemons = hosts.filter((h) => h.daemon);
+  const daemons = hosts.filter((h) => h.daemon && h.access === 'owner');
   const [hostId, setHostId] = useState(daemons[0]?.id ?? '');
   const [cwd, setCwd] = useState('');
   const navigate = useNavigate();

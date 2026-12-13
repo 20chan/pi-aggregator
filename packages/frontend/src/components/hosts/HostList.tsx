@@ -5,10 +5,13 @@ import { renameHost, revokeHost } from '#/lib/api';
 import type { HostSummary } from '#/lib/dtos';
 import { formatAgo } from '#/lib/utils';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
+import { HostSharing } from './HostSharing';
 
 function HostRow({ host }: { host: HostSummary }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const owner = host.access === 'owner';
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['hosts'] });
   const rename = useMutation({
@@ -52,6 +55,8 @@ function HostRow({ host }: { host: HostSummary }) {
         </form>
       )}
       <span className="text-sm text-muted flex-1">
+        {!owner &&
+          `${host.ownerName}'s · ${host.access === 'drive' ? 'watch + prompt' : 'watch'} · `}
         {revoked
           ? 'revoked'
           : host.online
@@ -62,8 +67,16 @@ function HostRow({ host }: { host: HostSummary }) {
               ? `seen ${formatAgo(host.lastSeenAt)}`
               : 'never connected'}
       </span>
-      {!revoked && name === null && (
+      {owner && !revoked && name === null && (
         <span className="flex flex-row gap-1">
+          <button
+            type="button"
+            className={buttonClass}
+            aria-expanded={sharing}
+            onClick={() => setSharing(!sharing)}
+          >
+            share
+          </button>
           <button
             type="button"
             className={buttonClass}
@@ -88,6 +101,11 @@ function HostRow({ host }: { host: HostSummary }) {
             revoke
           </button>
         </span>
+      )}
+      {sharing && (
+        <div className="w-full">
+          <HostSharing hostId={host.id} />
+        </div>
       )}
       {(rename.error || revoke.error) && (
         <span className="text-red w-full">

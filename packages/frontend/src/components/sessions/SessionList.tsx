@@ -97,6 +97,11 @@ export function SessionList({ hosts, sessions }: SessionListProps) {
                     ●
                   </span>
                   {list[0].hostName}
+                  {host && host.access !== 'owner' && (
+                    <span className="font-normal text-muted">
+                      {host.ownerName}'s
+                    </span>
+                  )}
                 </span>
               }
             />

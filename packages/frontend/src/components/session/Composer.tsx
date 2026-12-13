@@ -9,7 +9,7 @@ import {
   uploadArtifact,
 } from '#/lib/api';
 import { takeDraft } from '#/lib/drafts';
-import type { SessionState } from '#/lib/dtos';
+import type { Access, SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass } from '../ui';
 
 interface Attachment {
@@ -21,6 +21,7 @@ export interface ComposerProps {
   base: string;
   state: SessionState | null;
   queueLength: number;
+  access: Access;
 }
 
 /**
@@ -28,13 +29,15 @@ export interface ComposerProps {
  * "queue" waits until the agent settles (and stays editable until then).
  * Keys: Ctrl/Cmd+Enter = send/steer, Alt+Enter = queue.
  */
-export function Composer({ base, state, queueLength }: ComposerProps) {
+export function Composer({ base, state, queueLength, access }: ComposerProps) {
   const [text, setText] = useState(() => takeDraft(base));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const busy = state?.live?.busy ?? false;
-  const usable = Boolean(state?.connected && !state.readOnly);
+  const usable = Boolean(
+    state?.connected && !state.readOnly && access !== 'read',
+  );
 
   const send = useMutation({
     mutationFn: (mode: PromptMode) =>
@@ -73,9 +76,11 @@ export function Composer({ base, state, queueLength }: ComposerProps) {
   if (!usable) {
     return (
       <div className="text-muted text-sm py-2">
-        {state?.readOnly
-          ? 'Subagent sessions are read-only.'
-          : 'Not connected — prompts are available while pi runs on the host.'}
+        {access === 'read'
+          ? 'You can watch this session; its owner has not allowed you to prompt.'
+          : state?.readOnly
+            ? 'Subagent sessions are read-only.'
+            : 'Not connected — prompts are available while pi runs on the host.'}
       </div>
     );
   }

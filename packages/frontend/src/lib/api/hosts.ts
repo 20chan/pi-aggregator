@@ -1,5 +1,5 @@
 import type { ResumableSession, SpawnResult } from '@pi-aggregator/protocol';
-import type { HostSummary, PairingCode } from '../dtos';
+import type { AuditEntry, HostShare, HostSummary, PairingCode } from '../dtos';
 import { api } from './http';
 
 export const fetchHosts = () => api<HostSummary[]>('/api/hosts');
@@ -20,3 +20,18 @@ export const spawnSession = (
   hostId: string,
   body: { cwd: string; sessionFile?: string },
 ) => api<SpawnResult>(`/api/hosts/${hostId}/spawn`, { method: 'POST', body });
+
+export const fetchShares = (hostId: string) =>
+  api<HostShare[]>(`/api/hosts/${hostId}/shares`);
+
+export const shareHost = (hostId: string, email: string, level: string) =>
+  api<void>(`/api/hosts/${hostId}/shares`, {
+    method: 'PUT',
+    body: { email, level },
+  });
+
+export const unshareHost = (hostId: string, userId: string) =>
+  api<void>(`/api/hosts/${hostId}/shares/${userId}`, { method: 'DELETE' });
+
+export const fetchAudit = (hostId: string) =>
+  api<AuditEntry[]>(`/api/hosts/${hostId}/audit`);

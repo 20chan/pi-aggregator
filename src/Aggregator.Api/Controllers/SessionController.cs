@@ -16,12 +16,13 @@ public class SessionController: Controller {
 
   [HttpGet("sessions")]
   public async Task<IActionResult> List() {
-    var hosts = await VisibleHosts();
+    var hosts = await Host.ListVisible(HttpContext.User.UserId());
     var result = new JsonArray();
-    foreach (var group in hosts.GroupBy(h => h.userId)) {
-      var byId = group.ToDictionary(h => h.id);
+    foreach (var group in hosts.GroupBy(h => h.host.userId)) {
+      var byId = group.ToDictionary(h => h.host.id);
       foreach (var session in await Session.List(group.Key, byId.Keys.ToArray(), LIST_LIMIT)) {
-        result.Add(Summary(byId[session.hostId], session));
+        var (host, level) = byId[session.hostId];
+        result.Add(Summary(host, session, level));
       }
     }
     return Content(result.ToJsonString(), "application/json");
@@ -29,8 +30,12 @@ public class SessionController: Controller {
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}")]
   public async Task<IActionResult> Get(string hostId, string sessionId) {
-    var (host, session) = await Resolve(hostId, sessionId);
-    return Content(Summary(host, session).ToJsonString(), "application/json");
+    var (host, level) = await Access.Require(HttpContext.User, hostId, Access.READ);
+    var session = await Session.Get(host.userId, sessionId);
+    if (session == null || session.Value.hostId != host.id) {
+      return NotFound(new { error = "session not found" });
+    }
+    return Content(Summary(host, session.Value, level).ToJsonString(), "application/json");
   }
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/entries")]
@@ -63,7 +68,9 @@ public class SessionController: Controller {
       await Response.Body.FlushAsync();
 
       // Entries published while the backlog was read would otherwise arrive twice.
-      await Sockets.Events.Stream(HttpContext, channel, e => e.id == null || e.id > maxSeq);
+      var userId = HttpContext.User.UserId();
+      await Sockets.Events.Stream(HttpContext, channel, e => e.id == null || e.id > maxSeq,
+        async () => await Access.LevelOf(host, userId) != null);
     } catch (OperationCanceledException) {
       // browser went away
     } finally {
@@ -73,7 +80,7 @@ public class SessionController: Controller {
 
   [HttpGet("events")]
   public async Task HostEvents() {
-    var topics = (await VisibleHosts()).Select(h => Sockets.Events.HostTopic(h.id)).ToArray();
+    var topics = (await Host.ListVisible(HttpContext.User.UserId())).Select(h => Sockets.Events.HostTopic(h.host.id)).ToArray();
     var channel = Sockets.Events.Subscribe(topics);
     try {
       Sockets.Events.Begin(HttpContext);
@@ -352,10 +359,8 @@ public class SessionController: Controller {
     return Ok(new { id, mime = file.ContentType, size = file.Length });
   }
 
-  async Task<Host[]> VisibleHosts() => await Host.List(HttpContext.User.UserId());
-
   async Task<(Host host, Session session)> Resolve(string hostId, string sessionId, string level = Access.READ) {
-    var host = await Access.Require(HttpContext.User, hostId, level);
+    var (host, _) = await Access.Require(HttpContext.User, hostId, level);
     var session = await Session.Get(host.userId, sessionId);
     if (session == null || session.Value.hostId != host.id) {
       throw new HttpError(404, "session not found");
@@ -363,8 +368,9 @@ public class SessionController: Controller {
     return (host, session.Value);
   }
 
-  static JsonObject Summary(Host host, Session session) {
+  static JsonObject Summary(Host host, Session session, string access) {
     var summary = HostHub.StateJson(HostHub.Get(host.userId, session.id), session);
+    summary["access"] = access;
     summary["id"] = session.id;
     summary["hostId"] = host.id;
     summary["hostName"] = host.name;
