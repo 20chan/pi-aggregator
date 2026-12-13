@@ -34,7 +34,8 @@ public static class HostSocket {
     }
 
     var daemon = root.Value.TryGetProperty("daemon", out var d) && d.GetBoolean();
-    var connection = new HostConnection(socket, host.Value, root.Value.GetProperty("processId").GetString() ?? "", daemon);
+    var managedBy = root.Value.TryGetProperty("managedBy", out var m) ? m.GetString() : null;
+    var connection = new HostConnection(socket, host.Value, root.Value.GetProperty("processId").GetString() ?? "", daemon, managedBy);
     HostHub.Add(connection);
     await Host.Touch(host.Value.id);
     PublishHost(host.Value.id, "host", null);
@@ -117,6 +118,9 @@ public static class HostSocket {
         var previous = live.state;
         live.state = message.GetProperty("state").Deserialize<LiveState>(JsonSerializerOptions.Web)!;
         Plugins.Notifier.OnState(live, previous, logger);
+        if (previous.waitingUi != null && live.state.waitingUi == null) {
+          live.uiRequest = null;
+        }
         if (live.state.busy) {
           live.dispatching = false;
         }
@@ -152,17 +156,24 @@ public static class HostSocket {
         break;
       }
       case "ui_request": {
-        var live = HostHub.Get(userId, message.GetProperty("sessionId").GetString()!);
-        if (live != null && live.connection == connection) {
-          live.uiRequest = message.GetProperty("request").Clone();
-          Plugins.Notifier.OnUiRequest(live, logger);
-          await PublishState(userId, live.info.id);
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        var request = message.GetProperty("request").Clone();
+        var live = HostHub.Get(userId, sessionId);
+        if (live != null && IsDaemonOf(connection, live)) {
+          live.uiRequest = request;
+          await PublishState(userId, sessionId);
+        } else if (live == null && connection.daemon) {
+          HostHub.HoldUiRequest(userId, sessionId, request);
         }
         break;
       }
       case "ui_closed": {
-        var live = HostHub.Get(userId, message.GetProperty("sessionId").GetString()!);
-        if (live != null && live.connection == connection) {
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        var live = HostHub.Get(userId, sessionId);
+        if (live == null && connection.daemon) {
+          HostHub.ReleaseUiRequest(userId, sessionId);
+        } else if (live != null && IsDaemonOf(connection, live)
+          && live.uiRequest?.GetProperty("id").GetString() == message.GetProperty("requestId").GetString()) {
           live.uiRequest = null;
           await PublishState(userId, live.info.id);
         }
@@ -173,6 +184,9 @@ public static class HostSocket {
         break;
     }
   }
+
+  static bool IsDaemonOf(HostConnection connection, LiveSession live) =>
+    connection.daemon && live.connection.managedBy == connection.processId && live.connection.host.id == connection.host.id;
 
   static Session ToSession(string hostId, JsonElement info) {
     string? Str(string name) => info.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

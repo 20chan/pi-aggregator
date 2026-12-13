@@ -1,3 +1,4 @@
+import type { ResumableSession, SpawnResult } from '@pi-aggregator/protocol';
 import type { HostSummary, PairingCode } from '../dtos';
 import { api } from './http';
 
@@ -11,3 +12,11 @@ export const renameHost = (id: string, name: string) =>
 
 export const revokeHost = (id: string) =>
   api<void>(`/api/hosts/${id}`, { method: 'DELETE' });
+
+export const fetchResumable = (hostId: string) =>
+  api<ResumableSession[]>(`/api/hosts/${hostId}/resumable`);
+
+export const spawnSession = (
+  hostId: string,
+  body: { cwd: string; sessionFile?: string },
+) => api<SpawnResult>(`/api/hosts/${hostId}/spawn`, { method: 'POST', body });

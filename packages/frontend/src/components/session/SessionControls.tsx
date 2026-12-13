@@ -6,6 +6,7 @@ import {
   deleteSession,
   fetchModels,
   setModel,
+  stopSession,
 } from '#/lib/api';
 import type { SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
@@ -41,7 +42,9 @@ export function SessionControls({
       await navigate({ to: '/' });
     },
   });
-  const error = models.error ?? change.error ?? compact.error ?? remove.error;
+  const stop = useMutation({ mutationFn: () => stopSession(base) });
+  const error =
+    models.error ?? change.error ?? compact.error ?? remove.error ?? stop.error;
 
   return (
     <div className="text-sm">
@@ -101,6 +104,24 @@ export function SessionControls({
                 onClick={() => compact.mutate()}
               >
                 compact
+              </button>
+            )}
+            {state?.daemon && state.connected && (
+              <button
+                type="button"
+                className={dangerButtonClass}
+                disabled={stop.isPending}
+                onClick={() => {
+                  if (
+                    confirm(
+                      'Stop this pi process? The session can be resumed later.',
+                    )
+                  ) {
+                    stop.mutate();
+                  }
+                }}
+              >
+                stop process
               </button>
             )}
             {!state?.connected && (

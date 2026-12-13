@@ -20,8 +20,6 @@ public static class Notifier {
     }
   }
 
-  public static void OnUiRequest(LiveSession live, ILogger logger) => Send(live, "needs input", Label(live.info), logger);
-
   public static void OnError(LiveSession live, string? error, ILogger logger) {
     if (!live.readOnly) {
       Send(live, "error", error ?? Label(live.info), logger);

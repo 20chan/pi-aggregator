@@ -23,6 +23,8 @@ public class LiveSession(string userId, Session info, HostConnection connection,
 public static class HostHub {
   static readonly ConcurrentDictionary<HostConnection, byte> connections = new();
   static readonly ConcurrentDictionary<string, LiveSession> sessions = new();
+  // A daemon can report a dialog before the pi process it started has announced its session.
+  static readonly ConcurrentDictionary<string, JsonElement> heldUiRequests = new();
 
   static string Key(string userId, string sessionId) => $"{userId}/{sessionId}";
 
@@ -50,6 +52,9 @@ public static class HostHub {
         existing.connection = connection;
         return existing;
       });
+    if (connection.managedBy != null && heldUiRequests.TryRemove(Key(connection.userId, info.id), out var request)) {
+      live.uiRequest = request;
+    }
     return live;
   }
 
@@ -62,6 +67,12 @@ public static class HostHub {
     }
     return false;
   }
+
+  public static void HoldUiRequest(string userId, string sessionId, JsonElement request) =>
+    heldUiRequests[Key(userId, sessionId)] = request;
+
+  public static void ReleaseUiRequest(string userId, string sessionId) =>
+    heldUiRequests.TryRemove(Key(userId, sessionId), out _);
 
   public static LiveSession? Get(string userId, string sessionId) => sessions.GetValueOrDefault(Key(userId, sessionId));
 
@@ -80,6 +91,9 @@ public static class HostHub {
 
   public static HostConnection? Daemon(string hostId) => connections.Keys.FirstOrDefault(c => c.host.id == hostId && c.daemon);
 
+  public static HostConnection? DaemonOf(HostConnection managed) =>
+    connections.Keys.FirstOrDefault(c => c.daemon && c.host.id == managed.host.id && c.processId == managed.managedBy);
+
   public static void CloseHost(string hostId) {
     foreach (var connection in connections.Keys.Where(c => c.host.id == hostId)) {
       _ = connection.socket.CloseOutputAsync((System.Net.WebSockets.WebSocketCloseStatus)HostSocket.CLOSE_REVOKED, "revoked", CancellationToken.None);
@@ -96,7 +110,7 @@ public static class HostHub {
     ["model"] = session.model,
     ["thinking"] = session.thinking,
     ["leafId"] = session.leafId,
-    ["daemon"] = live?.connection.daemon ?? false,
+    ["daemon"] = live?.connection.managedBy != null,
     ["uiRequest"] = live?.uiRequest == null ? null : JsonNode.Parse(live.uiRequest.Value.GetRawText()),
   };
 }

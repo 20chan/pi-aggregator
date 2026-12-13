@@ -4,6 +4,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export const REPO = resolve(import.meta.dirname, '../../../..');
+
+/** AGG_E2E_DIST=1 tests the bundled package (run `pnpm build` first) instead of the sources. */
+const DIST = Boolean(process.env.AGG_E2E_DIST);
+const PLUGIN_DIR = join(REPO, 'packages/plugin', DIST ? 'dist' : 'src');
+export const PLUGIN_ENTRY = join(PLUGIN_DIR, DIST ? 'index.js' : 'index.ts');
+export const HOST_ENTRY = join(PLUGIN_DIR, DIST ? 'host.js' : 'host.ts');
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function waitFor<T>(
@@ -189,7 +195,7 @@ export async function startPi(options: {
       '-ne',
       '-ns',
       '-e',
-      join(REPO, 'packages/plugin/src/index.ts'),
+      PLUGIN_ENTRY,
       '-e',
       join(REPO, 'packages/plugin/test/e2e/fake-provider.ts'),
       '--model',

@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Nodes;
+using Aggregator.Plugins;
 using Aggregator.Sockets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -51,6 +53,32 @@ public class HostController: Controller {
     await Audit.Add(userId, host.id, null, "host.pair");
     return Ok(new { hostId = host.id, hostName = host.name, token });
   }
+
+  [HttpGet("{id}/resumable")]
+  public async Task<IActionResult> Resumable(string id) {
+    var host = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var result = await RequireDaemon(host.id).Request(new JsonObject { ["type"] = "listResumable" });
+    return Content(result.GetRawText(), "application/json");
+  }
+
+  public record SpawnRequest([Required] string cwd, string? sessionFile);
+
+  // Starts a headless pi on the host (new session in cwd, or resumes sessionFile).
+  [HttpPost("{id}/spawn")]
+  public async Task<IActionResult> Spawn(string id, [FromBody] SpawnRequest req) {
+    var host = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var daemon = RequireDaemon(host.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, null, req.sessionFile == null ? "spawn" : "resume");
+    var cmd = new JsonObject { ["type"] = "spawn", ["cwd"] = req.cwd };
+    if (req.sessionFile != null) {
+      cmd["sessionFile"] = req.sessionFile;
+    }
+    var result = await daemon.Request(cmd, TimeSpan.FromSeconds(90));
+    return Content(result.GetRawText(), "application/json");
+  }
+
+  static HostConnection RequireDaemon(string hostId) =>
+    HostHub.Daemon(hostId) ?? throw new HttpError(409, "no pi-agg host daemon is running on this machine");
 
   public record RenameRequest([Required] string name);
 

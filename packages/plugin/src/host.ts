@@ -1,0 +1,380 @@
+#!/usr/bin/env node
+import { open, readdir, stat } from 'node:fs/promises';
+import { homedir, hostname } from 'node:os';
+import { extname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type {
+  ResumableSession,
+  ServerMessage,
+  SpawnResult,
+  UiRequest,
+  UiResponse,
+} from '@pi-aggregator/protocol';
+import { agentDir, loadConfig } from './config.ts';
+import { Connection } from './connection.ts';
+import { RpcProcess, type RpcRecord } from './rpc.ts';
+
+const USAGE = `usage: pi-agg host [-- <extra pi args>]
+
+Keeps a connection to the aggregator so the web can start, resume and stop
+headless pi sessions on this machine. Pair first with /agg login inside pi.
+Env: PI_AGG_PI_BIN (default: pi).`;
+
+const DIALOGS = new Set(['select', 'confirm', 'input', 'editor']);
+const MAX_RESUMABLE = 200;
+
+interface Managed {
+  rpc: RpcProcess;
+  sessionId: string;
+  sessionFile?: string;
+  dialogs: Map<string, UiRequest>;
+}
+
+const pluginEntry = fileURLToPath(
+  new URL(`./index${extname(fileURLToPath(import.meta.url))}`, import.meta.url),
+);
+
+class HostDaemon {
+  private managed = new Set<Managed>();
+  private connection: Connection;
+  private readonly piBin: string;
+  private readonly piArgs: string[];
+
+  constructor(
+    connection: (daemon: HostDaemon) => Connection,
+    piArgs: string[],
+  ) {
+    this.piBin = process.env.PI_AGG_PI_BIN ?? 'pi';
+    this.piArgs = piArgs;
+    this.connection = connection(this);
+  }
+
+  start() {
+    this.connection.start();
+  }
+
+  async shutdown() {
+    this.connection.stop();
+    await Promise.all([...this.managed].map((m) => m.rpc.stop()));
+  }
+
+  /** After a reconnect the server has forgotten open dialogs. */
+  onWelcome() {
+    for (const m of this.managed) {
+      for (const request of m.dialogs.values()) {
+        this.connection.send({
+          type: 'ui_request',
+          sessionId: m.sessionId,
+          request,
+        });
+      }
+    }
+  }
+
+  async onMessage(message: ServerMessage) {
+    if (!('reqId' in message)) {
+      return;
+    }
+    try {
+      const data = await this.handle(message);
+      this.connection.send({
+        type: 'result',
+        reqId: message.reqId,
+        ok: true,
+        data,
+      });
+    } catch (e) {
+      this.connection.send({
+        type: 'result',
+        reqId: message.reqId,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  private async handle(message: ServerMessage): Promise<unknown> {
+    switch (message.type) {
+      case 'listResumable':
+        return await this.listResumable();
+      case 'spawn':
+        return await this.spawn(message.cwd, message.sessionFile);
+      case 'stop': {
+        const m = this.find(message.sessionId);
+        this.managed.delete(m);
+        await m.rpc.stop();
+        return null;
+      }
+      case 'fork': {
+        const m = this.find(message.sessionId);
+        const result = await m.rpc.request<{
+          text?: string;
+          cancelled: boolean;
+        }>({
+          type: 'fork',
+          entryId: message.entryId,
+        });
+        if (result.cancelled) {
+          throw new Error('an extension cancelled the fork');
+        }
+        await this.refresh(m);
+        return {
+          sessionId: m.sessionId,
+          text: result.text,
+        } satisfies SpawnResult;
+      }
+      case 'ui_response': {
+        const m = this.find(message.sessionId);
+        if (!m.dialogs.delete(message.requestId)) {
+          throw new Error('dialog already closed');
+        }
+        m.rpc.write({
+          type: 'extension_ui_response',
+          id: message.requestId,
+          ...toRpc(message.response),
+        });
+        this.connection.send({
+          type: 'ui_closed',
+          sessionId: m.sessionId,
+          requestId: message.requestId,
+        });
+        return null;
+      }
+      default:
+        throw new Error(`unsupported command ${message.type}`);
+    }
+  }
+
+  private find(sessionId: string) {
+    for (const m of this.managed) {
+      if (m.sessionId === sessionId) {
+        return m;
+      }
+    }
+    throw new Error('session is not managed by this daemon');
+  }
+
+  private async spawn(
+    cwdInput: string,
+    sessionFile?: string,
+  ): Promise<SpawnResult> {
+    const cwd = resolve(
+      cwdInput.startsWith('~/') ? join(homedir(), cwdInput.slice(2)) : cwdInput,
+    );
+    if (!(await stat(cwd).catch(() => null))?.isDirectory()) {
+      throw new Error(`${cwdInput} is not a directory on ${hostname()}`);
+    }
+    if (sessionFile) {
+      if (!isAbsolute(sessionFile) || !sessionFile.endsWith('.jsonl')) {
+        throw new Error('sessionFile must be an absolute .jsonl path');
+      }
+      for (const m of this.managed) {
+        if (m.sessionFile === sessionFile) {
+          return { sessionId: m.sessionId };
+        }
+      }
+    }
+
+    const rpc = new RpcProcess(
+      this.piBin,
+      [
+        '-e',
+        pluginEntry,
+        ...(sessionFile ? ['--session', sessionFile] : []),
+        ...this.piArgs,
+      ],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          PI_AGG_DAEMON: this.connection.processId,
+          PI_AGG_PLUGIN: pluginEntry,
+        },
+      },
+    );
+    const m: Managed = { rpc, sessionId: '', dialogs: new Map() };
+    rpc.onRecord = (record) => this.onRecord(m, record);
+    void rpc.exited.then(() => {
+      this.managed.delete(m);
+      for (const requestId of m.dialogs.keys()) {
+        this.connection.send({
+          type: 'ui_closed',
+          sessionId: m.sessionId,
+          requestId,
+        });
+      }
+    });
+
+    try {
+      await this.refresh(m);
+    } catch (e) {
+      rpc.proc.kill('SIGTERM');
+      throw e;
+    }
+    this.managed.add(m);
+    for (const request of m.dialogs.values()) {
+      this.connection.send({
+        type: 'ui_request',
+        sessionId: m.sessionId,
+        request,
+      });
+    }
+    return { sessionId: m.sessionId };
+  }
+
+  /** The session id changes on fork; re-read it from pi. */
+  private async refresh(m: Managed) {
+    const state = await m.rpc.request<{
+      sessionId: string;
+      sessionFile?: string;
+    }>({ type: 'get_state' }, 60_000);
+    m.sessionId = state.sessionId;
+    m.sessionFile = state.sessionFile;
+  }
+
+  private onRecord(m: Managed, record: RpcRecord) {
+    if (
+      record.type !== 'extension_ui_request' ||
+      !DIALOGS.has(String(record.method))
+    ) {
+      return;
+    }
+    const request: UiRequest = {
+      id: String(record.id),
+      method: record.method as UiRequest['method'],
+      title: record.title as string | undefined,
+      message: record.message as string | undefined,
+      options: record.options as string[] | undefined,
+      placeholder: record.placeholder as string | undefined,
+      prefill: record.prefill as string | undefined,
+    };
+    m.dialogs.set(request.id, request);
+    if (typeof record.timeout === 'number') {
+      // pi resolves timed-out dialogs itself without telling the client.
+      setTimeout(() => {
+        if (m.dialogs.delete(request.id)) {
+          this.connection.send({
+            type: 'ui_closed',
+            sessionId: m.sessionId,
+            requestId: request.id,
+          });
+        }
+      }, record.timeout);
+    }
+    if (m.sessionId) {
+      this.connection.send({
+        type: 'ui_request',
+        sessionId: m.sessionId,
+        request,
+      });
+    }
+  }
+
+  private async listResumable(): Promise<ResumableSession[]> {
+    const running = new Set([...this.managed].map((m) => m.sessionFile));
+    const root = join(agentDir(), 'sessions');
+    const files: { file: string; mtime: number }[] = [];
+    for (const dir of await readdir(root).catch(() => [])) {
+      for (const name of await readdir(join(root, dir)).catch(() => [])) {
+        const file = join(root, dir, name);
+        if (name.endsWith('.jsonl') && !running.has(file)) {
+          const info = await stat(file).catch(() => null);
+          if (info?.isFile()) {
+            files.push({ file, mtime: info.mtimeMs });
+          }
+        }
+      }
+    }
+    files.sort((a, b) => b.mtime - a.mtime);
+
+    const result: ResumableSession[] = [];
+    for (const { file, mtime } of files.slice(0, MAX_RESUMABLE)) {
+      const header = await readHeader(file);
+      if (header) {
+        result.push({
+          file,
+          id: header.id,
+          cwd: header.cwd,
+          modifiedAt: new Date(mtime).toISOString(),
+        });
+      }
+    }
+    return result;
+  }
+}
+
+async function readHeader(file: string) {
+  const handle = await open(file, 'r');
+  try {
+    const buffer = Buffer.alloc(64 * 1024);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const line = buffer.subarray(0, bytesRead).toString('utf8').split('\n')[0];
+    const header = JSON.parse(line) as {
+      type?: string;
+      id?: string;
+      cwd?: string;
+    };
+    return header.type === 'session' && header.id
+      ? { id: header.id, cwd: header.cwd ?? '' }
+      : null;
+  } catch {
+    return null;
+  } finally {
+    await handle.close();
+  }
+}
+
+function toRpc(response: UiResponse) {
+  if ('cancelled' in response) {
+    return { cancelled: true };
+  }
+  return 'confirmed' in response
+    ? { confirmed: response.confirmed }
+    : { value: response.value };
+}
+
+async function main(argv: string[]) {
+  const [command, ...rest] = argv;
+  if (command !== 'host') {
+    console.log(USAGE);
+    process.exit(command === undefined || command === '--help' ? 0 : 1);
+  }
+  const piArgs = rest[0] === '--' ? rest.slice(1) : rest;
+  const config = await loadConfig();
+  if (!config) {
+    console.error(
+      'Not paired: run /agg login <url> inside pi on this machine first.',
+    );
+    process.exit(1);
+  }
+
+  const daemon = new HostDaemon(
+    (d) =>
+      new Connection({
+        config,
+        piVersion: 'daemon',
+        daemon: true,
+        onWelcome: () => d.onWelcome(),
+        onMessage: (m) => void d.onMessage(m),
+        onStatus: (status) => {
+          console.log(`[pi-agg] ${config.url}: ${status}`);
+          if (status === 'unauthorized') {
+            console.error(
+              '[pi-agg] host token rejected (revoked?). Run /agg login again.',
+            );
+            process.exit(2);
+          }
+        },
+      }),
+    piArgs,
+  );
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(
+      signal,
+      () => void daemon.shutdown().then(() => process.exit(0)),
+    );
+  }
+  daemon.start();
+}
+
+await main(process.argv.slice(2));

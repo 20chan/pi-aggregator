@@ -71,7 +71,10 @@ export type HostMessage =
       processId: string;
       hostName: string;
       piVersion: string;
+      /** The `pi-agg host` daemon itself. */
       daemon?: boolean;
+      /** Set by a pi process the daemon started: that daemon's processId. Its dialogs go through the daemon. */
+      managedBy?: string;
     }
   | { type: 'session'; session: SessionInfo; state?: LiveState }
   | { type: 'entries'; sessionId: string; entries: PiEntry[] }
@@ -147,11 +150,16 @@ export interface UiRequest {
 export type UiResponse =
   { value: string } | { confirmed: boolean } | { cancelled: true };
 
+/** `result.data` of `spawn`; `fork` adds the text of the forked message. */
+export interface SpawnResult {
+  sessionId: string;
+  text?: string;
+}
+
 export interface ResumableSession {
   file: string;
   id: string;
   cwd: string;
-  name?: string;
   modifiedAt: string;
 }
 

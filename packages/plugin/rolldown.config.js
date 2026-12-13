@@ -1,0 +1,7 @@
+export default {
+  input: { index: 'src/index.ts', host: 'src/host.ts' },
+  platform: 'node',
+  // pi provides its own package to extensions; bundling a copy breaks its module mapping (docs/packages.md).
+  external: [/^@earendil-works\//, /^node:/],
+  output: { dir: 'dist', format: 'esm' },
+};

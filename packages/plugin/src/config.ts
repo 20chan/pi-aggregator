@@ -1,6 +1,6 @@
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { getAgentDir } from '@earendil-works/pi-coding-agent';
 
 export interface Config {
   /** Aggregator origin, e.g. https://agg.example.com */
@@ -11,7 +11,16 @@ export interface Config {
   token: string;
 }
 
-export const configPath = () => join(getAgentDir(), 'aggregator.json');
+// Same rule as pi's getAgentDir(); reimplemented so the daemon runs without pi's package.
+export function agentDir() {
+  const dir = process.env.PI_CODING_AGENT_DIR;
+  if (!dir) {
+    return join(homedir(), '.pi', 'agent');
+  }
+  return dir.startsWith('~/') ? join(homedir(), dir.slice(2)) : dir;
+}
+
+export const configPath = () => join(agentDir(), 'aggregator.json');
 
 export async function loadConfig(): Promise<Config | null> {
   try {

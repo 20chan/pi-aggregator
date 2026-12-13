@@ -15,6 +15,7 @@ export interface ConnectionOptions {
   config: Config;
   piVersion: string;
   daemon?: boolean;
+  managedBy?: string;
   onWelcome: () => void;
   onMessage: (message: ServerMessage) => void;
   onStatus?: (status: ConnectionStatus) => void;
@@ -85,6 +86,7 @@ export class Connection {
         hostName: this.options.config.hostName,
         piVersion: this.options.piVersion,
         daemon: this.options.daemon,
+        managedBy: this.options.managedBy,
       });
     };
     ws.onmessage = (e) => {

@@ -25,6 +25,55 @@ cd packages/frontend && pnpm dev
 OIDC client at auth.example.com: confidential, redirect URI `<origin>/api/auth/callback`
 (`http://localhost:3400/api/auth/callback` for dev).
 
+## Connect a machine
+
+On each machine that runs pi (needs pi ≥ 1.4 and Node ≥ 22):
+
+```sh
+git clone <this repo> ~/pi-aggregator && cd ~/pi-aggregator
+pnpm install && pnpm --filter pi-aggregator build
+pi install ~/pi-aggregator/packages/plugin
+```
+
+Then in pi: `/agg login https://agg.example.com` and enter the code from the web's hosts page.
+Every pi you start on that machine now shows up in the web app.
+
+### Headless sessions (optional)
+
+To start, resume and stop sessions from the web (and answer extension dialogs there), keep
+the host daemon running on the machine:
+
+```sh
+node ~/pi-aggregator/packages/plugin/dist/host.js host
+```
+
+As a systemd user service (`~/.config/systemd/user/pi-agg.service`):
+
+```ini
+[Unit]
+Description=pi-aggregator host daemon
+
+[Service]
+ExecStart=/usr/bin/env node %h/pi-aggregator/packages/plugin/dist/host.js host
+Restart=on-failure
+# pi and node must be on PATH, or set PI_AGG_PI_BIN=/path/to/pi
+Environment=PATH=%h/.pi/agent/bin:%h/.local/bin:/usr/local/bin:/usr/bin
+
+[Install]
+WantedBy=default.target
+```
+
+`systemctl --user enable --now pi-agg`. Sessions it started stop when it stops.
+
+## Tests
+
+```sh
+dotnet test --solution Aggregator.slnx
+pnpm -r test
+dotnet build Aggregator.slnx && node packages/plugin/test/e2e/run.ts   # real pi + fake LLM
+AGG_E2E_DIST=1 node packages/plugin/test/e2e/run.ts                     # same, against the bundle
+```
+
 ## Environment
 
 | Variable | Default | |
@@ -34,6 +83,7 @@ OIDC client at auth.example.com: confidential, redirect URI `<origin>/api/auth/c
 | `AUTH_AUTHORITY` | `https://auth.example.com` | OIDC issuer |
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | — | OIDC client |
 | `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |
+| `AGG_VAPID_SUBJECT` | `mailto:admin@localhost` | contact for Web Push services; set a real `mailto:` |
 
 ## Production
 

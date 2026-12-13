@@ -1,4 +1,5 @@
 import { hostname } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -32,7 +33,7 @@ class Runtime {
     this.connection = new Connection({
       config,
       piVersion: VERSION,
-      daemon: false,
+      managedBy: process.env.PI_AGG_DAEMON,
       onWelcome: () => {
         this.mirror.announce();
         this.children?.start();
@@ -118,6 +119,11 @@ class Runtime {
 export default function aggregator(pi: ExtensionAPI) {
   // pi-subagents children: the parent's plugin tails their session files instead (PLAN §2.2).
   if (process.env.PI_SUBAGENT_CHILD) {
+    return;
+  }
+  // The daemon loads its own copy with -e; a globally installed copy would mirror the session twice.
+  const only = process.env.PI_AGG_PLUGIN;
+  if (only && only !== fileURLToPath(import.meta.url)) {
     return;
   }
 

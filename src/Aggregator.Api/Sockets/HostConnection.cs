@@ -7,11 +7,13 @@ using Aggregator.Plugins;
 namespace Aggregator.Sockets;
 
 // One pi process (or host daemon) connected over /ws/host.
-public class HostConnection(WebSocket socket, Host host, string processId, bool daemon) {
+public class HostConnection(WebSocket socket, Host host, string processId, bool daemon, string? managedBy) {
   public readonly WebSocket socket = socket;
   public readonly Host host = host;
   public readonly string processId = processId;
   public readonly bool daemon = daemon;
+  // processId of the daemon that started this pi process; its dialogs come in through that daemon.
+  public readonly string? managedBy = managedBy;
   public readonly ConcurrentDictionary<string, byte> sessionIds = new();
 
   readonly SemaphoreSlim sendLock = new(1, 1);

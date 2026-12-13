@@ -1,8 +1,18 @@
 // End-to-end: real Aggregator.Api + real pi (RPC mode) + fake LLM.
 // Usage: dotnet build && node packages/plugin/test/e2e/run.ts
 import assert from 'node:assert/strict';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { startFakeLlm } from './fake-llm.ts';
-import { makeAgentDir, startPi, startServer, Web, waitFor } from './harness.ts';
+import {
+  HOST_ENTRY,
+  makeAgentDir,
+  REPO,
+  startPi,
+  startServer,
+  Web,
+  waitFor,
+} from './harness.ts';
 
 type Summary = {
   id: string;
@@ -45,6 +55,9 @@ async function step(name: string, fn: () => Promise<void>) {
 }
 
 let pi: Awaited<ReturnType<typeof startPi>> | undefined;
+let dirs: Awaited<ReturnType<typeof makeAgentDir>> | undefined;
+let daemon: ChildProcess | undefined;
+let daemonLog = '';
 let session: Summary | undefined;
 const entriesOf = async () =>
   web.req<EntryRow[]>(
@@ -70,7 +83,7 @@ try {
       web.req('POST', '/api/hosts/pair', { code, hostName: 'again' }),
       /invalid or expired/,
     );
-    const dirs = await makeAgentDir({
+    dirs = await makeAgentDir({
       url: server.url,
       hostId: paired.hostId,
       hostName: 'e2e',
@@ -486,7 +499,178 @@ try {
       ),
     );
   });
+  // Headless sessions through the pi-agg host daemon (M5).
+  const hostId = () => session?.hostId as string;
+  const firstSession = () => session?.id as string;
+  let managed = '';
+  const managedBase = () => `/api/hosts/${hostId()}/sessions/${managed}`;
+  const get = () =>
+    web.req<Summary & { daemon: boolean; uiRequest: { id: string } | null }>(
+      'GET',
+      managedBase(),
+    );
+  const managedTexts = async (id = managed) =>
+    (
+      await web.req<EntryRow[]>(
+        'GET',
+        `/api/hosts/${hostId()}/sessions/${id}/entries`,
+      )
+    ).map((r) => [
+      r.entry.type,
+      r.entry.message?.role ?? '',
+      text(
+        r.entry.message?.content ??
+          (r.entry as { content?: unknown }).content ??
+          '',
+      ),
+    ]);
+
+  await step('daemon connects', async () => {
+    daemon = spawn(
+      process.execPath,
+      [
+        HOST_ENTRY,
+        'host',
+        '--',
+        '-ne',
+        '-ns',
+        '-e',
+        join(REPO, 'packages/plugin/test/e2e/fake-provider.ts'),
+        '--model',
+        'fake/echo',
+      ],
+      {
+        env: {
+          ...process.env,
+          PI_CODING_AGENT_DIR: dirs?.agentDir,
+          PI_OFFLINE: '1',
+          PI_AGG_PI_BIN: join(process.env.HOME ?? '', '.pi/agent/bin/pi'),
+        },
+      },
+    );
+    daemon.stdout?.on('data', (d) => (daemonLog += d));
+    daemon.stderr?.on('data', (d) => (daemonLog += d));
+    await waitFor('daemon online', async () =>
+      (
+        await web.req<{ id: string; daemon: boolean }[]>('GET', '/api/hosts')
+      ).some((h) => h.id === hostId() && h.daemon),
+    );
+  });
+
+  await step('spawn rejects a missing cwd', async () => {
+    await assert.rejects(
+      web.req('POST', `/api/hosts/${hostId()}/spawn`, {
+        cwd: '/definitely/missing',
+      }),
+      /502.*not a directory/,
+    );
+  });
+
+  await step(
+    'spawn a headless session from the web and prompt it',
+    async () => {
+      const r = await web.req<{ sessionId: string }>(
+        'POST',
+        `/api/hosts/${hostId()}/spawn`,
+        { cwd: dirs?.cwd },
+      );
+      managed = r.sessionId;
+      await waitFor('managed session live', async () => {
+        const s = await get().catch(() => null);
+        return s?.connected && s.daemon;
+      });
+      await web.req('POST', `${managedBase()}/prompt`, {
+        text: 'from daemon',
+        mode: 'queue',
+      });
+      await waitFor('reply', async () =>
+        (await managedTexts()).some(([, , t]) => t === 'echo: from daemon'),
+      );
+    },
+  );
+
+  await step('extension dialogs are answered from the web', async () => {
+    await waitFor('idle', async () => !(await get()).live?.busy);
+    await web.req('POST', `${managedBase()}/prompt`, {
+      text: '/asktest',
+      mode: 'queue',
+    });
+    const request = await waitFor(
+      'dialog',
+      async () => (await get()).uiRequest,
+    );
+    await web.req('POST', `${managedBase()}/ui`, {
+      requestId: request.id,
+      response: { confirmed: true },
+    });
+    await waitFor('answer', async () =>
+      (await managedTexts()).some(([, , t]) => t === 'answer: true'),
+    );
+    await waitFor(
+      'dialog closed',
+      async () => (await get()).uiRequest === null,
+    );
+  });
+
+  await step('edit a sent prompt by forking before it', async () => {
+    const rows = await web.req<(EntryRow & { entry: { id: string } })[]>(
+      'GET',
+      `${managedBase()}/entries`,
+    );
+    const target = rows.find(
+      (r) =>
+        r.entry.message?.role === 'user' &&
+        text(r.entry.message.content) === 'from daemon',
+    );
+    assert.ok(target);
+    const forked = await web.req<{ sessionId: string; text: string }>(
+      'POST',
+      `${managedBase()}/fork`,
+      { entryId: target.entry.id },
+    );
+    assert.equal(forked.text, 'from daemon');
+    assert.notEqual(forked.sessionId, managed);
+    managed = forked.sessionId;
+    await waitFor(
+      'fork live',
+      async () => (await get().catch(() => null))?.connected,
+    );
+    await web.req('POST', `${managedBase()}/prompt`, {
+      text: 'edited prompt',
+      mode: 'queue',
+    });
+    await waitFor('edited reply', async () =>
+      (await managedTexts()).some(([, , t]) => t === 'echo: edited prompt'),
+    );
+    assert.ok(!(await managedTexts()).some(([, , t]) => t === 'from daemon'));
+  });
+
+  await step('resume a closed session file from the web', async () => {
+    const list = await web.req<{ file: string; id: string }[]>(
+      'GET',
+      `/api/hosts/${hostId()}/resumable`,
+    );
+    const old = list.find((s) => s.id === firstSession());
+    assert.ok(old, 'first (terminal) session is resumable');
+    const r = await web.req<{ sessionId: string }>(
+      'POST',
+      `/api/hosts/${hostId()}/spawn`,
+      { cwd: dirs?.cwd, sessionFile: old.file },
+    );
+    assert.equal(r.sessionId, firstSession());
+    const texts = await waitFor('mirror rebuilt', async () => {
+      const t = await managedTexts(firstSession()).catch(() => []);
+      return t.some(([, , x]) => x === 'echo: hello there') && t;
+    });
+    assert.ok(texts.length > 3);
+  });
+
+  await step('stop a headless session', async () => {
+    await web.req('POST', `${managedBase()}/stop`);
+    await waitFor('stopped', async () => !(await get()).connected);
+  });
 } finally {
+  daemon?.kill('SIGTERM');
   pi?.stop();
   server.proc.kill();
   llm.close();
@@ -494,7 +678,7 @@ try {
 
 if (failures.length > 0) {
   console.log(
-    `\n${failures.length} failed. pi stderr:\n${pi?.stderr.slice(-3000)}\nserver log tail:\n${server.log().slice(-3000)}`,
+    `\n${failures.length} failed. pi stderr:\n${pi?.stderr.slice(-3000)}\ndaemon log:\n${daemonLog.slice(-3000)}\nserver log tail:\n${server.log().slice(-3000)}`,
   );
   process.exit(1);
 }

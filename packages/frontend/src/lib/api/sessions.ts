@@ -1,4 +1,8 @@
-import type { ModelOption } from '@pi-aggregator/protocol';
+import type {
+  ModelOption,
+  SpawnResult,
+  UiResponse,
+} from '@pi-aggregator/protocol';
 import type { SessionSummary } from '../dtos';
 import { api } from './http';
 
@@ -66,3 +70,27 @@ export const fetchArtifacts = (base: string) =>
 /** Copies a file from the host into the session's artifacts (owner only). */
 export const fetchHostFile = (base: string, path: string) =>
   api<ArtifactInfo>(`${base}/files`, { method: 'POST', body: { path } });
+
+export const stopSession = (base: string) =>
+  api<void>(`${base}/stop`, { method: 'POST' });
+
+export const forkSession = (base: string, entryId: string) =>
+  api<SpawnResult>(`${base}/fork`, { method: 'POST', body: { entryId } });
+
+export const answerUi = (
+  base: string,
+  requestId: string,
+  response: UiResponse,
+) => api<void>(`${base}/ui`, { method: 'POST', body: { requestId, response } });
+
+/** A spawned or forked session is usable once its pi process has announced it. */
+export async function waitForSession(hostId: string, sessionId: string) {
+  for (let i = 0; i < 60; i++) {
+    const session = await fetchSession(hostId, sessionId).catch(() => null);
+    if (session?.connected) {
+      return session;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('the new session did not come up');
+}

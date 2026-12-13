@@ -9,13 +9,14 @@
   ],
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./dist/index.js"
     ]
   },
   "files": [
-    "src"
+    "dist"
   ],
   "scripts": {
+    "build": "rolldown -c rolldown.config.js",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.ts",
     "lint": "biome check src test package.json tsconfig.json",
@@ -25,6 +26,13 @@
     "@earendil-works/pi-coding-agent": "^1.4.0",
     "@pi-aggregator/protocol": "workspace:*",
     "@types/node": "^25.6.0",
+    "rolldown": "^1.4.0",
     "typescript": "^7.0.2"
+  },
+  "bin": {
+    "pi-agg": "./dist/host.js"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
   }
 }

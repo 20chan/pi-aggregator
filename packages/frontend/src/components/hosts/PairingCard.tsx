@@ -28,8 +28,10 @@ export function PairingCard() {
       <Box.Header title="connect a machine" uppercase />
       <ol className="list-decimal pl-5 space-y-1">
         <li>
-          Install the plugin on that machine:{' '}
-          <code className="bg-fg/10 px-1">pi install npm:pi-aggregator</code>
+          Install the plugin on that machine (see the README):{' '}
+          <code className="bg-fg/10 px-1">
+            pi install ~/pi-aggregator/packages/plugin
+          </code>
         </li>
         <li>
           In pi, run{' '}

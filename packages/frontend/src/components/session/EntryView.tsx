@@ -1,6 +1,7 @@
 import { cn } from '@pi-aggregator/design';
 import type { PiEntry, PiMessage, ToolProgress } from '#/lib/dtos';
 import { ContentBlocks } from './ContentBlocks';
+import { ForkButton } from './ForkButton';
 import { Markdown } from './Markdown';
 
 function Meta({ children }: { children: React.ReactNode }) {
@@ -24,8 +25,11 @@ export function MessageView({
   message,
   results,
   tools,
+  entryId,
 }: {
   message: PiMessage;
+  /** Set for persisted messages; enables "edit" on user prompts. */
+  entryId?: string;
   results: Map<string, PiMessage>;
   tools: Map<string, ToolProgress>;
 }) {
@@ -33,6 +37,7 @@ export function MessageView({
     case 'user':
       return (
         <div className="my-2 p-2 bg-fg/10 border-l-2 border-fg">
+          {entryId && <ForkButton entryId={entryId} />}
           <ContentBlocks content={message.content} />
         </div>
       );
@@ -94,7 +99,12 @@ export function EntryView({
   switch (entry.type) {
     case 'message':
       return entry.message ? (
-        <MessageView message={entry.message} results={results} tools={tools} />
+        <MessageView
+          message={entry.message}
+          entryId={entry.id}
+          results={results}
+          tools={tools}
+        />
       ) : null;
     case 'custom_message':
       return entry.display ? (

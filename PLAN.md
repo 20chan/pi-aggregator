@@ -19,7 +19,7 @@ relay). Neither supports team accounts or OIDC.
 | M2 drive + queue | ✅ done | |
 | M3 subagent children + artifacts | ✅ done | custom `sessionDir` children not covered (D19) |
 | M4 PWA + push | 🟨 in progress | built + RFC 8291 vector test; not yet tried on a real phone |
-| M5 headless host daemon | ⬜ todo | |
+| M5 headless host daemon | ✅ done | |
 | M6 team sharing | ⬜ todo | |
 
 Legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸ parked
@@ -80,10 +80,13 @@ and children often run with `--no-extensions`, so our plugin is not loaded in th
 - The UI shows children as a tree under their parent session, with a live status badge.
 
 ### 2.3 Host daemon: `pi-agg host` (M5)
-A small Node process per machine. It spawns `pi --mode rpc` to start a new session in a
-chosen cwd or resume an old one, all from the web. RPC adds `clear_queue`, `fork` (edit a
-sent message) and `extension_ui_request` forwarding (answer dialogs from the phone). It
-speaks the same host protocol as the plugin.
+`packages/plugin/src/host.ts`, shipped as the `pi-agg` bin of the plugin package. It opens
+its own socket (`hello.daemon`) and, on request, spawns `pi --mode rpc -e <its plugin>` in a
+cwd (new session, or `--session <file>` to resume). Each child gets `PI_AGG_DAEMON=<daemon
+processId>` and `PI_AGG_PLUGIN=<entry>`:
+- the plugin inside the child mirrors the session as usual and reports `managedBy` (D21);
+- the daemon only handles process work: `listResumable`, `spawn`, `stop`, `fork`
+  (edit a sent prompt), and forwarding `extension_ui_request` dialogs to the web.
 
 ### 2.4 Server: `src/Aggregator.Api` (.NET 10)
 - `/ws/host`: raw ASP.NET WebSocket, bearer host token.
@@ -254,7 +257,7 @@ pi-aggregator/
     Plugins/        GlobalExceptionHandler, EventDispatcher
     migrations/     {unixTs}_{Name}.cs
   packages/                     pnpm workspace
-    protocol/  plugin/  frontend/  (host/ in M5)
+    protocol/  plugin/ (extension + pi-agg daemon)  frontend/  design/
   db/                           gitignored
 ```
 
@@ -301,7 +304,9 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - **Done when:** a long run finishing sends a notification to the phone.
 
 **M5: headless host daemon**
-- [ ] `pi-agg host`: start or resume sessions via `pi --mode rpc`; dialogs forwarded to the web; fork-edit
+- [x] `pi-agg host`: start or resume sessions via `pi --mode rpc`; dialogs forwarded to the web; fork-edit; stop
+- [x] `/new` page (host, cwd with recent dirs, resume list); dialog panel; "edit" on sent prompts; stop process
+- [x] Plugin + daemon bundled with rolldown (`dist/`); e2e runs against sources and the bundle
 - **Done when:** an agent is started from the phone on a machine with no pi open.
 
 **M6: team sharing**
@@ -331,6 +336,9 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D18 | A dispatched prompt that never makes the agent busy releases the queue after 5 s | e.g. an extension command consumed it; otherwise the queue would stall forever |
 | D19 | Spike result: pi-subagents (installed version) writes children to `<parent file without .jsonl>/<runId>/run-N/*.jsonl` unless `sessionDir` (tool param) or `defaultSessionDir` (config) is set, or the parent has no session file. Only the default layout is tailed | Covers the default; the rest would need a pi-subagents hook. Upgrade if teammates set `defaultSessionDir` |
 | D20 | Artifact id = HMAC(DEK, sessionId \| bytes); files are AES-GCM blobs with AAD = id; served with `nosniff`, a sandbox CSP, and as attachments unless a raster image | Per-session dedupe without leaking content hashes; agent-produced HTML/SVG can't run on our origin |
+| D21 | Daemon children load the daemon's own plugin (`-e`); `PI_AGG_PLUGIN` makes any other installed copy stay inactive; children report `managedBy` = daemon processId | pi loads two copies side by side (commands become `agg:1`/`agg:2`); dialogs must route to the daemon that owns the process |
+| D22 | A dialog is cleared when the daemon reports it closed or the plugin's `waitingUi` goes non-null → null; daemon dialogs that arrive before the session announces are held | pi resolves timed-out dialogs without telling the client; spawn and announce race |
+| D23 | Plugin package is bundled (rolldown) with `@earendil-works/*` external; installed from a path or npm | The private protocol package must not be a runtime dependency; pi requires its own package to stay external |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -340,6 +348,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M5 · Host daemon (`pi-agg host`): spawn/resume/stop headless pi, web-answered extension dialogs, fork-to-edit, `/new` page. Plugin bundled to `dist/`. e2e 24/24 on sources and on the bundle.
 - 2026-12-14 · M4 (wip) · PWA + Web Push server/client. Fixed a startup crash from static init order across partial migration files (§11.2). Removed comments that only restated code; tightened the comment rule in §11.1. e2e 17/17 green.
 - 2026-12-14 · M3 · Subagent children tailed read-only (nested), images both ways as encrypted artifacts, host file fetch, gallery. e2e: image prompt round trip + artifact files not plaintext, file fetch, child tailing + read-only enforcement.
 - 2026-12-14 · M2 · Drive from the web: send/steer/queue (edit, reorder, delete), stop / stop + clear, model + thinking, compact, retention settings + daily job, mirror delete, session titles. e2e covers queue order after edit/reorder/delete, steer, abort+clear, models, retention validation. Found and fixed a dispatch deadlock (D17).

@@ -210,6 +210,62 @@ public class SessionController: Controller {
     return NoContent();
   }
 
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/stop")]
+  public async Task<IActionResult> Stop(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "stop");
+    await RequireManaged(host, session).Request(new JsonObject { ["type"] = "stop", ["sessionId"] = session.id });
+    return NoContent();
+  }
+
+  public record ForkRequest([Required] string entryId);
+
+  // Edit a sent prompt: pi forks a new session before that message and returns its text for the composer.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/fork")]
+  public async Task<IActionResult> Fork(string hostId, string sessionId, [FromBody] ForkRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "fork");
+    var result = await RequireManaged(host, session).Request(new JsonObject {
+      ["type"] = "fork",
+      ["sessionId"] = session.id,
+      ["entryId"] = req.entryId,
+    }, TimeSpan.FromSeconds(60));
+    return Content(result.GetRawText(), "application/json");
+  }
+
+  public record UiAnswerRequest([Required] string requestId, [Required] JsonObject response);
+
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/ui")]
+  public async Task<IActionResult> AnswerUi(string hostId, string sessionId, [FromBody] UiAnswerRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var response = new JsonObject();
+    if (req.response["cancelled"]?.GetValue<bool>() == true) {
+      response["cancelled"] = true;
+    } else if (req.response["confirmed"] is { } confirmed) {
+      response["confirmed"] = confirmed.GetValue<bool>();
+    } else if (req.response["value"] is { } value) {
+      response["value"] = value.GetValue<string>();
+    } else {
+      return BadRequest(new { error = "response needs value, confirmed or cancelled" });
+    }
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "ui.answer");
+    await RequireManaged(host, session).Request(new JsonObject {
+      ["type"] = "ui_response",
+      ["sessionId"] = session.id,
+      ["requestId"] = req.requestId,
+      ["response"] = response,
+    });
+    return NoContent();
+  }
+
+  static HostConnection RequireManaged(Host host, Session session) {
+    var live = HostHub.Require(host.userId, session.id);
+    if (live.connection.managedBy == null) {
+      throw new HttpError(409, "only sessions started from the web can do this; this one runs in a terminal");
+    }
+    return HostHub.DaemonOf(live.connection) ?? throw new HttpError(409, "the host daemon is not connected");
+  }
+
   // Removes the mirror only; the pi session file on the host is untouched.
   [HttpDelete("hosts/{hostId}/sessions/{sessionId}")]
   public async Task<IActionResult> Delete(string hostId, string sessionId) {

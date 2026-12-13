@@ -8,6 +8,7 @@ import {
   sendPrompt,
   uploadArtifact,
 } from '#/lib/api';
+import { takeDraft } from '#/lib/drafts';
 import type { SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass } from '../ui';
 
@@ -28,7 +29,7 @@ export interface ComposerProps {
  * Keys: Ctrl/Cmd+Enter = send/steer, Alt+Enter = queue.
  */
 export function Composer({ base, state, queueLength }: ComposerProps) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => takeDraft(base));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
