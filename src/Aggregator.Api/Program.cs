@@ -53,6 +53,8 @@ if (Env.AUTH_CLIENT_ID != "") {
     options.ClientId = Env.AUTH_CLIENT_ID;
     options.ClientSecret = Env.AUTH_CLIENT_SECRET;
     options.ResponseType = "code";
+    // form_post would make the callback a cross-site POST, which CsrfHeader rejects.
+    options.ResponseMode = "query";
     options.UsePkce = true;
     options.CallbackPath = "/api/auth/callback";
     options.Scope.Clear();
@@ -63,6 +65,13 @@ if (Env.AUTH_CLIENT_ID != "") {
     options.GetClaimsFromUserInfoEndpoint = true;
     options.SaveTokens = false;
     options.Events.OnTicketReceived = Auth.OnTicketReceived;
+    // Expired or replayed callbacks (e.g. browser back button) are user errors, not server errors.
+    options.Events.OnRemoteFailure = async context => {
+      context.HandleResponse();
+      context.Response.StatusCode = StatusCodes.Status400BadRequest;
+      context.Response.ContentType = "text/html; charset=utf-8";
+      await context.Response.WriteAsync("<p>Login failed or expired.</p><p><a href=\"/api/auth/login\">Try again</a></p>");
+    };
   });
 }
 builder.Services.AddAuthorization();

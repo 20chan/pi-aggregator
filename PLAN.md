@@ -270,7 +270,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - [x] Aggregator.Api: Program, GlobalExceptionHandler, migrations runner for root and user dbs
 - [x] `Crypto.cs`: KEK load, DEK wrap/unwrap, `Seal`/`Open` + tests (`src/Aggregator.Tests`)
 - [x] OIDC login/logout, `GET /api/me`, CSRF header check, dev login (`AGG_DEV_LOGIN=1`, Development only)
-- [ ] Register `pi-aggregator-web` at auth.example.com (user action) and test a real OIDC login
+- [ ] Register `pi-aggregator-web` at auth.example.com (user action) and test a real OIDC login. The redirect to auth.example.com (PKCE S256, `query` response mode, callback URL) is verified with a placeholder client id
 - [x] Frontend SPA shell with the design layout (vendored as `packages/design`), built into `wwwroot`
 - **Done when:** you log in on the phone and see an empty overview, and the user row has a wrapped DEK.
 
@@ -352,6 +352,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M0 · Fixed OIDC callback: `form_post` would have been blocked by the CSRF check, now `query`; failed/expired callbacks give a 400 page instead of 500. Checked against auth.example.com discovery with a placeholder client.
 - 2026-12-14 · M6 · Host sharing (watch / watch + prompt) by email, owner-only actions, activity log with names, stream cut on unshare. e2e 28/28 (second user: hidden until shared, read 403s, drive prompt + audit without content, unshare closes SSE).
 - 2026-12-14 · M5 · Host daemon (`pi-agg host`): spawn/resume/stop headless pi, web-answered extension dialogs, fork-to-edit, `/new` page. Plugin bundled to `dist/`. e2e 24/24 on sources and on the bundle.
 - 2026-12-14 · M4 (wip) · PWA + Web Push server/client. Fixed a startup crash from static init order across partial migration files (§11.2). Removed comments that only restated code; tightened the comment rule in §11.1. e2e 17/17 green.
