@@ -1,0 +1,101 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Aggregator.Plugins;
+
+namespace Aggregator.Sockets;
+
+public record UiWait(string kind, string? title);
+public record LiveState(bool busy, bool pending, UiWait? waitingUi);
+
+// What is connected right now. Nothing here is persisted; a restart starts empty and hosts reconnect.
+public class LiveSession(string userId, Session info, HostConnection connection, bool readOnly) {
+  public readonly string userId = userId;
+  public Session info = info;
+  public HostConnection connection = connection;
+  public readonly bool readOnly = readOnly;
+  public LiveState state = new(false, false, null);
+  // Set after the queue dispatcher sends a prompt, until the host reports busy; prevents double dispatch.
+  public bool dispatching;
+  public JsonElement? uiRequest;
+}
+
+public static class HostHub {
+  static readonly ConcurrentDictionary<HostConnection, byte> connections = new();
+  static readonly ConcurrentDictionary<string, LiveSession> sessions = new();
+
+  static string Key(string userId, string sessionId) => $"{userId}/{sessionId}";
+
+  public static void Add(HostConnection connection) => connections.TryAdd(connection, 0);
+
+  public static string[] Remove(HostConnection connection) {
+    connections.TryRemove(connection, out _);
+    connection.FailPending();
+    var removed = new List<string>();
+    foreach (var sessionId in connection.sessionIds.Keys) {
+      if (Detach(connection, sessionId)) {
+        removed.Add(sessionId);
+      }
+    }
+    return removed.ToArray();
+  }
+
+  public static LiveSession Attach(HostConnection connection, Session info, bool readOnly) {
+    connection.sessionIds.TryAdd(info.id, 0);
+    var live = sessions.AddOrUpdate(
+      Key(connection.userId, info.id),
+      _ => new LiveSession(connection.userId, info, connection, readOnly),
+      (_, existing) => {
+        existing.info = info;
+        existing.connection = connection;
+        return existing;
+      });
+    return live;
+  }
+
+  // Only the connection that currently owns the session may detach it (a newer one may have taken over).
+  public static bool Detach(HostConnection connection, string sessionId) {
+    connection.sessionIds.TryRemove(sessionId, out _);
+    var key = Key(connection.userId, sessionId);
+    if (sessions.TryGetValue(key, out var live) && live.connection == connection) {
+      return sessions.TryRemove(key, out _);
+    }
+    return false;
+  }
+
+  public static LiveSession? Get(string userId, string sessionId) => sessions.GetValueOrDefault(Key(userId, sessionId));
+
+  public static LiveSession Require(string userId, string sessionId) =>
+    Get(userId, sessionId) ?? throw new HttpError(409, "session is not connected");
+
+  public static LiveSession RequireDrivable(string userId, string sessionId) {
+    var live = Require(userId, sessionId);
+    if (live.readOnly) {
+      throw new HttpError(409, "subagent sessions are read-only");
+    }
+    return live;
+  }
+
+  public static bool IsOnline(string hostId) => connections.Keys.Any(c => c.host.id == hostId);
+
+  public static HostConnection? Daemon(string hostId) => connections.Keys.FirstOrDefault(c => c.host.id == hostId && c.daemon);
+
+  public static void CloseHost(string hostId) {
+    foreach (var connection in connections.Keys.Where(c => c.host.id == hostId)) {
+      _ = connection.socket.CloseOutputAsync((System.Net.WebSockets.WebSocketCloseStatus)HostSocket.CLOSE_REVOKED, "revoked", CancellationToken.None);
+    }
+  }
+
+  public static JsonObject StateJson(LiveSession? live, Session session) => new() {
+    ["connected"] = live != null,
+    ["readOnly"] = live?.readOnly ?? session.parentSessionId != null,
+    ["live"] = live == null ? null : JsonSerializer.SerializeToNode(live.state),
+    ["name"] = session.name,
+    ["cwd"] = session.cwd,
+    ["model"] = session.model,
+    ["thinking"] = session.thinking,
+    ["leafId"] = session.leafId,
+    ["daemon"] = live?.connection.daemon ?? false,
+    ["uiRequest"] = live?.uiRequest == null ? null : JsonNode.Parse(live.uiRequest.Value.GetRawText()),
+  };
+}

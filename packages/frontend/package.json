@@ -10,7 +10,8 @@
     "build": "vite build",
     "check": "tsc -p tsconfig.json --noEmit",
     "fix": "biome check --write --unsafe .",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "@pi-aggregator/design": "workspace:*",

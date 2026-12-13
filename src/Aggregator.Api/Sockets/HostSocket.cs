@@ -1,0 +1,217 @@
+using System.Net.WebSockets;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Aggregator.Sockets;
+
+// /ws/host: pi plugins and host daemons connect here. Protocol: packages/protocol/src/index.ts.
+public static class HostSocket {
+  public const int CLOSE_UNAUTHORIZED = 4401;
+  public const int CLOSE_REVOKED = 4403;
+  const int PROTOCOL_VERSION = 1;
+  const int MAX_FRAME_BYTES = 32 * 1024 * 1024;
+
+  public static async Task Handle(HttpContext context, ILogger logger) {
+    if (!context.WebSockets.IsWebSocketRequest) {
+      context.Response.StatusCode = StatusCodes.Status400BadRequest;
+      return;
+    }
+
+    using var socket = await context.WebSockets.AcceptWebSocketAsync();
+
+    using var helloTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    using var hello = await Receive(socket, helloTimeout.Token);
+    var root = hello?.RootElement;
+    if (root?.GetProperty("type").GetString() != "hello" || root.Value.GetProperty("protocol").GetInt32() != PROTOCOL_VERSION) {
+      await socket.CloseAsync(WebSocketCloseStatus.ProtocolError, $"expected hello with protocol {PROTOCOL_VERSION}", CancellationToken.None);
+      return;
+    }
+
+    var host = await Host.GetByToken(root.Value.GetProperty("token").GetString() ?? "");
+    if (host == null) {
+      await socket.CloseAsync((WebSocketCloseStatus)CLOSE_UNAUTHORIZED, "invalid or revoked host token", CancellationToken.None);
+      return;
+    }
+
+    var daemon = root.Value.TryGetProperty("daemon", out var d) && d.GetBoolean();
+    var connection = new HostConnection(socket, host.Value, root.Value.GetProperty("processId").GetString() ?? "", daemon);
+    HostHub.Add(connection);
+    await Host.Touch(host.Value.id);
+    PublishHost(host.Value.id, "host", null);
+    await connection.Send(new JsonObject { ["type"] = "welcome", ["hostId"] = host.Value.id, ["hostName"] = host.Value.name });
+
+    try {
+      while (socket.State == WebSocketState.Open) {
+        using var message = await Receive(socket, CancellationToken.None);
+        if (message == null) {
+          break;
+        }
+        await Dispatch(connection, message.RootElement);
+      }
+    } catch (WebSocketException) {
+      // peer vanished; cleanup below
+    } catch (Exception e) {
+      logger.LogError(e, "host socket {HostId} failed", host.Value.id);
+      await socket.CloseAsync(WebSocketCloseStatus.InternalServerError, "server error", CancellationToken.None);
+    } finally {
+      foreach (var sessionId in HostHub.Remove(connection)) {
+        await Session.SetStatus(connection.userId, sessionId, Session.OFFLINE);
+        await PublishState(connection.userId, sessionId);
+      }
+      await Host.Touch(host.Value.id);
+      PublishHost(host.Value.id, "host", null);
+    }
+  }
+
+  static async Task Dispatch(HostConnection connection, JsonElement message) {
+    var userId = connection.userId;
+    switch (message.GetProperty("type").GetString()) {
+      case "session": {
+        var info = message.GetProperty("session");
+        var readOnly = info.TryGetProperty("readOnly", out var ro) && ro.GetBoolean();
+        var session = ToSession(connection.host.id, info);
+        await Session.Upsert(userId, session);
+        var live = HostHub.Attach(connection, session, readOnly);
+        if (message.TryGetProperty("state", out var state)) {
+          live.state = state.Deserialize<LiveState>(JsonSerializerOptions.Web)!;
+        }
+
+        var known = new JsonArray((await Entry.ListIds(userId, session.id)).Select(id => (JsonNode?)id).ToArray());
+        await connection.Send(new JsonObject { ["type"] = "known", ["sessionId"] = session.id, ["entryIds"] = known });
+        await PublishState(userId, session.id);
+        break;
+      }
+      case "entries": {
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        if (!connection.sessionIds.ContainsKey(sessionId)) {
+          break;
+        }
+        var topic = Events.SessionTopic(userId, sessionId);
+        var any = false;
+        foreach (var entry in message.GetProperty("entries").EnumerateArray()) {
+          var seq = await Entry.Insert(userId, sessionId, entry);
+          if (seq != null) {
+            any = true;
+            Events.Publish(topic, new SseEvent("entry", $"{{\"seq\":{seq},\"entry\":{entry.GetRawText()}}}", seq));
+          }
+        }
+        if (any) {
+          await Session.Touch(userId, sessionId);
+          PublishHost(connection.host.id, "session", sessionId);
+        }
+        break;
+      }
+      case "state": {
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        var live = HostHub.Get(userId, sessionId);
+        if (live == null || live.connection != connection) {
+          break;
+        }
+        live.state = message.GetProperty("state").Deserialize<LiveState>(JsonSerializerOptions.Web)!;
+        if (live.state.busy) {
+          live.dispatching = false;
+        }
+
+        var info = live.info with {
+          leafId = message.TryGetProperty("leafId", out var leaf) ? leaf.GetString() : live.info.leafId,
+          model = message.TryGetProperty("model", out var model) ? model.GetString() : live.info.model,
+          thinking = message.TryGetProperty("thinking", out var thinking) ? thinking.GetString() : live.info.thinking,
+          name = message.TryGetProperty("name", out var name) ? name.GetString() : live.info.name,
+        };
+        if (info != live.info) {
+          live.info = info;
+          await Session.Upsert(userId, info);
+        }
+        await PublishState(userId, sessionId);
+        break;
+      }
+      case "delta": {
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        if (connection.sessionIds.ContainsKey(sessionId)) {
+          Events.Publish(Events.SessionTopic(userId, sessionId), new SseEvent("delta", message.GetRawText()));
+        }
+        break;
+      }
+      case "ended": {
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        if (HostHub.Detach(connection, sessionId)) {
+          await Session.SetStatus(userId, sessionId, Session.OFFLINE);
+          await PublishState(userId, sessionId);
+        }
+        break;
+      }
+      case "ui_request": {
+        var live = HostHub.Get(userId, message.GetProperty("sessionId").GetString()!);
+        if (live != null && live.connection == connection) {
+          live.uiRequest = message.GetProperty("request").Clone();
+          await PublishState(userId, live.info.id);
+        }
+        break;
+      }
+      case "ui_closed": {
+        var live = HostHub.Get(userId, message.GetProperty("sessionId").GetString()!);
+        if (live != null && live.connection == connection) {
+          live.uiRequest = null;
+          await PublishState(userId, live.info.id);
+        }
+        break;
+      }
+      case "result":
+        connection.Resolve(message);
+        break;
+    }
+  }
+
+  static Session ToSession(string hostId, JsonElement info) {
+    string? Str(string name) => info.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    return new Session(
+      Str("id") ?? throw new InvalidDataException("session without id"),
+      hostId,
+      Str("parentSessionId"),
+      Str("runId"),
+      Session.LIVE,
+      Str("model"),
+      Str("thinking"),
+      Str("leafId"),
+      Str("name"),
+      Str("cwd") ?? "",
+      DateTime.UtcNow,
+      DateTime.UtcNow
+    );
+  }
+
+  public static async Task PublishState(string userId, string sessionId) {
+    var live = HostHub.Get(userId, sessionId);
+    var session = live?.info ?? await Session.Get(userId, sessionId);
+    if (session == null) {
+      return;
+    }
+    Events.Publish(Events.SessionTopic(userId, sessionId), new SseEvent("state", HostHub.StateJson(live, session.Value).ToJsonString()));
+    PublishHost(session.Value.hostId, "session", sessionId);
+  }
+
+  // Overview lists only need a nudge to refetch.
+  public static void PublishHost(string hostId, string kind, string? sessionId) {
+    Events.Publish(Events.HostTopic(hostId), new SseEvent("changed", JsonSerializer.Serialize(new { kind, hostId, sessionId })));
+  }
+
+  static async Task<JsonDocument?> Receive(WebSocket socket, CancellationToken ct) {
+    using var buffer = new MemoryStream();
+    var chunk = new byte[64 * 1024];
+    while (true) {
+      var result = await socket.ReceiveAsync(chunk, ct);
+      if (result.MessageType == WebSocketMessageType.Close) {
+        return null;
+      }
+      buffer.Write(chunk, 0, result.Count);
+      if (buffer.Length > MAX_FRAME_BYTES) {
+        await socket.CloseAsync(WebSocketCloseStatus.MessageTooBig, "frame too large", CancellationToken.None);
+        return null;
+      }
+      if (result.EndOfMessage) {
+        buffer.Position = 0;
+        return await JsonDocument.ParseAsync(buffer, cancellationToken: ct);
+      }
+    }
+  }
+}

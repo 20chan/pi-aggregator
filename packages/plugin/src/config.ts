@@ -1,0 +1,72 @@
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { getAgentDir } from '@earendil-works/pi-coding-agent';
+
+export interface Config {
+  /** Aggregator origin, e.g. https://agg.example.com */
+  url: string;
+  hostId: string;
+  hostName: string;
+  /** Host token; only its hash is on the server. */
+  token: string;
+}
+
+export const configPath = () => join(getAgentDir(), 'aggregator.json');
+
+export async function loadConfig(): Promise<Config | null> {
+  try {
+    return JSON.parse(await readFile(configPath(), 'utf8')) as Config;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
+    throw e;
+  }
+}
+
+export async function saveConfig(config: Config) {
+  const path = configPath();
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(config, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  await chmod(path, 0o600);
+}
+
+export async function deleteConfig() {
+  await rm(configPath(), { force: true });
+}
+
+/** Exchanges a one-time pairing code (shown on the web /hosts page) for a host token. */
+export async function pair(
+  url: string,
+  code: string,
+  hostName: string,
+): Promise<Config> {
+  const origin = new URL(url).origin;
+  const resp = await fetch(`${origin}/api/hosts/pair`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'pi-aggregator',
+    },
+    body: JSON.stringify({ code, hostName }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = (await resp.json().catch(() => null)) as {
+    hostId?: string;
+    hostName?: string;
+    token?: string;
+    error?: string;
+  } | null;
+  if (!resp.ok || !body?.token || !body.hostId) {
+    throw new Error(body?.error ?? `pairing failed: ${resp.status}`);
+  }
+
+  return {
+    url: origin,
+    hostId: body.hostId,
+    hostName: body.hostName ?? hostName,
+    token: body.token,
+  };
+}

@@ -1,0 +1,126 @@
+import { cn } from '@pi-aggregator/design';
+import type { PiEntry, PiMessage, ToolProgress } from '#/lib/dtos';
+import { ContentBlocks } from './ContentBlocks';
+import { Markdown } from './Markdown';
+
+function Meta({ children }: { children: React.ReactNode }) {
+  return <div className="text-muted text-sm my-1">{children}</div>;
+}
+
+function Summary({ title, text }: { title: string; text?: string }) {
+  return (
+    <details className="text-muted text-sm my-1">
+      <summary className="cursor-pointer select-none">{title}</summary>
+      {text && (
+        <div className="pl-2 border-l border-muted">
+          <Markdown text={text} />
+        </div>
+      )}
+    </details>
+  );
+}
+
+export function MessageView({
+  message,
+  results,
+  tools,
+}: {
+  message: PiMessage;
+  results: Map<string, PiMessage>;
+  tools: Map<string, ToolProgress>;
+}) {
+  switch (message.role) {
+    case 'user':
+      return (
+        <div className="my-2 p-2 bg-fg/10 border-l-2 border-fg">
+          <ContentBlocks content={message.content} />
+        </div>
+      );
+    case 'assistant':
+      return (
+        <div className="my-2">
+          <ContentBlocks
+            content={message.content}
+            results={results}
+            tools={tools}
+          />
+          {message.stopReason === 'error' && (
+            <div className="text-red text-sm">
+              error: {message.errorMessage ?? 'unknown'}
+            </div>
+          )}
+          {message.stopReason === 'aborted' && <Meta>— aborted</Meta>}
+        </div>
+      );
+    case 'bashExecution':
+      return (
+        <details className="my-1 border-l-2 border-muted pl-2 text-sm">
+          <summary className="cursor-pointer select-none">
+            <span className="font-bold">$</span> {message.command}
+            {message.exitCode ? (
+              <span className="text-red"> (exit {message.exitCode})</span>
+            ) : null}
+          </summary>
+          <pre className="p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all max-h-96 overflow-y-auto">
+            {message.output}
+          </pre>
+        </details>
+      );
+    case 'custom':
+      return message.display ? (
+        <div className="my-1 text-sm border-l-2 border-cyan pl-2">
+          <div className="text-muted">{message.customType}</div>
+          <ContentBlocks content={message.content} />
+        </div>
+      ) : null;
+    // Shown inside their tool call; system prompts are never interesting on a phone.
+    case 'toolResult':
+    case 'system':
+      return null;
+    default:
+      return null;
+  }
+}
+
+export function EntryView({
+  entry,
+  results,
+  tools,
+}: {
+  entry: PiEntry;
+  results: Map<string, PiMessage>;
+  tools: Map<string, ToolProgress>;
+}) {
+  switch (entry.type) {
+    case 'message':
+      return entry.message ? (
+        <MessageView message={entry.message} results={results} tools={tools} />
+      ) : null;
+    case 'custom_message':
+      return entry.display ? (
+        <div className={cn('my-1 text-sm border-l-2 border-cyan pl-2')}>
+          <div className="text-muted">{entry.customType}</div>
+          <ContentBlocks content={entry.content} />
+        </div>
+      ) : null;
+    case 'compaction':
+      return (
+        <Summary
+          title={`— compacted${entry.tokensBefore ? ` (${Math.round(entry.tokensBefore / 1000)}k tokens)` : ''}`}
+          text={entry.summary}
+        />
+      );
+    case 'branch_summary':
+      return <Summary title="— branch summary" text={entry.summary} />;
+    case 'model_change':
+      return (
+        <Meta>
+          — model {entry.provider}/{entry.modelId}
+        </Meta>
+      );
+    case 'thinking_level_change':
+      return <Meta>— thinking {entry.thinkingLevel}</Meta>;
+    default:
+      return null;
+  }
+}

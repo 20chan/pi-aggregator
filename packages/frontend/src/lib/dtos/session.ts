@@ -1,0 +1,98 @@
+import type { LiveState, ToolProgress } from '@pi-aggregator/protocol';
+
+export type { LiveState, ToolProgress };
+
+/** GET /api/sessions item and the `state` SSE event (state fields only). */
+export interface SessionState {
+  connected: boolean;
+  /** pi-subagents children are tailed from disk and can't be driven. */
+  readOnly: boolean;
+  live: LiveState | null;
+  name: string | null;
+  cwd: string;
+  /** `provider/modelId` */
+  model: string | null;
+  thinking: string | null;
+  leafId: string | null;
+  /** Started by the host daemon (headless): dialogs can be answered from the web. */
+  daemon: boolean;
+  uiRequest: UiRequest | null;
+}
+
+export interface SessionSummary extends SessionState {
+  id: string;
+  hostId: string;
+  hostName: string;
+  parentSessionId: string | null;
+  runId: string | null;
+  status: 'live' | 'offline';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type { UiRequest } from '@pi-aggregator/protocol';
+
+import type { UiRequest } from '@pi-aggregator/protocol';
+
+/** A pi session entry (docs/session-format.md); only the fields the UI reads. */
+export interface PiEntry {
+  type: string;
+  id: string;
+  parentId: string | null;
+  timestamp: string;
+  message?: PiMessage;
+  summary?: string;
+  tokensBefore?: number;
+  provider?: string;
+  modelId?: string;
+  thinkingLevel?: string;
+  customType?: string;
+  content?: string | ContentBlock[];
+  display?: boolean;
+  name?: string;
+}
+
+export interface EntryRow {
+  seq: number;
+  entry: PiEntry;
+}
+
+export type ContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'thinking'; thinking: string; redacted?: boolean }
+  | {
+      type: 'toolCall';
+      id: string;
+      name: string;
+      arguments: Record<string, unknown>;
+    }
+  | {
+      type: 'image';
+      /** base64; absent once the server moved the bytes to an artifact */
+      data?: string;
+      mimeType: string;
+      artifactId?: string;
+    };
+
+export interface PiMessage {
+  role: string;
+  content?: string | ContentBlock[];
+  timestamp?: number;
+  // assistant
+  model?: string;
+  stopReason?: string;
+  errorMessage?: string;
+  // toolResult
+  toolCallId?: string;
+  toolName?: string;
+  isError?: boolean;
+  // bashExecution
+  command?: string;
+  output?: string;
+  exitCode?: number;
+  // custom
+  customType?: string;
+  display?: boolean;
+  // summaries
+  summary?: string;
+}

@@ -15,7 +15,7 @@ relay). Neither supports team accounts or OIDC.
 | Milestone | Status | Notes |
 |---|---|---|
 | M0 skeleton + login | ✅ done | dev login for local runs; real OIDC needs the auth.example.com client |
-| M1 enroll + live mirror | ⬜ todo | |
+| M1 enroll + live mirror | ✅ done | e2e: `node packages/plugin/test/e2e/run.ts` |
 | M2 drive + queue | ⬜ todo | |
 | M3 subagent children + artifacts | ⬜ todo | |
 | M4 PWA + push | ⬜ todo | |
@@ -272,11 +272,12 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - **Done when:** you log in on the phone and see an empty overview, and the user row has a wrapped DEK.
 
 **M1: enroll + live mirror**
-- [ ] `packages/protocol` types
-- [ ] `/hosts` page: create pairing code, list / rename / revoke hosts; `POST /api/hosts/pair`
-- [ ] Plugin: `/agg login` + code input, `aggregator.json`, socket with reconnect, outbox, seq/ack
-- [ ] `/ws/host`, HostHub, encrypted `entry` writes
-- [ ] SSE endpoint; session list and transcript view (markdown, tool calls, thinking)
+- [x] `packages/protocol` types
+- [x] `/hosts` page: create pairing code, list / rename / revoke hosts; `POST /api/hosts/pair` (rate-limited)
+- [x] Plugin: `/agg login` + code input, `aggregator.json`, socket with reconnect; resync via `known` (D13)
+- [x] `/ws/host`, HostHub, encrypted `entry` writes
+- [x] SSE endpoint; session list and transcript view (markdown, tool calls, thinking)
+- [x] e2e harness: real pi 1.4.0 in RPC mode + fake OpenAI-compatible LLM + real server
 - **Done when:** a TUI session on the desktop streams live to the phone and survives a server restart.
 
 **M2: drive + queue**
@@ -321,6 +322,10 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D10 | `@example/design` is vendored into `packages/design` (minus Start-only files) | The repo has to build from a fresh clone for teammates |
 | D11 | `Database` opens connections synchronously; table methods stay async like retsuko | SQLite is synchronous underneath; `Crypto` needs sync DEK lookup |
 | D12 | Timestamps stored as ISO-8601 UTC strings | They sort correctly in SQL and round-trip as UTC to the browser |
+| D13 | No plugin outbox: after each (re)connect the plugin re-announces its session; the server replies `known` (stored entry ids) and the plugin sends the rest | Entries are append-only with stable ids, so a diff is simpler than seq/ack bookkeeping; deltas are allowed to drop |
+| D14 | Browser SSE event id = the entry's `seq` (user-db rowid) | `EventSource` resumes with `Last-Event-ID` on its own; the server filters duplicates published during the backlog |
+| D15 | System messages are mirrored as stubs (role only); compaction drops `systemMessage` | They hold the whole prompt and tool declarations (tens of KB each) and are never shown |
+| D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
 - Roles (deferred by user): `roles` vs `groups` claim, and what roles gate (admin view, who may enroll hosts).
@@ -329,6 +334,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M1 · Pairing + host socket + encrypted mirror + SSE + overview/hosts/transcript UI. e2e passes against pi 1.4.0 (pair, live session, entries/deltas/busy, SSE resume, no plaintext in user db, offline on exit). Screenshots checked at 390px. Session titles fall back to cwd (no first-message title yet).
 - 2026-12-14 · M0 · Skeleton: .NET API (sqlite root/user dbs + migrations, AES-GCM crypto, cookie + OIDC auth, dev login, CSRF header), protocol types, SPA shell. Smoke-tested with dev login; real OIDC login still untested (needs client registration).
 - 2026-12-14 · plan · Host login changed from OIDC device flow to a one-time pairing code made in the web (D3). Retention is forever by default and editable per user (D9, §5.4). Roles deferred.
 - 2026-12-14 · plan · Wrote this plan. Verified pi 1.4.0 extension API, pi-subagents child session layout and auth.example.com discovery (device flow supported).

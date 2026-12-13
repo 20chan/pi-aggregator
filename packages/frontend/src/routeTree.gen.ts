@@ -10,33 +10,53 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as HostsRouteImport } from './routes/hosts'
+import { Route as SHostIdSessionIdRouteImport } from './routes/s.$hostId.$sessionId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HostsRoute = HostsRouteImport.update({
+  id: '/hosts',
+  path: '/hosts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SHostIdSessionIdRoute = SHostIdSessionIdRouteImport.update({
+  id: '/s/$hostId/$sessionId',
+  path: '/s/$hostId/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/hosts': typeof HostsRoute
+  '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/hosts': typeof HostsRoute
+  '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/hosts': typeof HostsRoute
+  '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/hosts' | '/s/$hostId/$sessionId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/hosts' | '/s/$hostId/$sessionId'
+  id: '__root__' | '/' | '/hosts' | '/s/$hostId/$sessionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  HostsRoute: typeof HostsRoute
+  SHostIdSessionIdRoute: typeof SHostIdSessionIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +68,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hosts': {
+      id: '/hosts'
+      path: '/hosts'
+      fullPath: '/hosts'
+      preLoaderRoute: typeof HostsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$hostId/$sessionId': {
+      id: '/s/$hostId/$sessionId'
+      path: '/s/$hostId/$sessionId'
+      fullPath: '/s/$hostId/$sessionId'
+      preLoaderRoute: typeof SHostIdSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  HostsRoute: HostsRoute,
+  SHostIdSessionIdRoute: SHostIdSessionIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

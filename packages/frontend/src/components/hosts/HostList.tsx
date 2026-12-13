@@ -1,0 +1,116 @@
+import { Box } from '@pi-aggregator/design/components';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { renameHost, revokeHost } from '#/lib/api';
+import type { HostSummary } from '#/lib/dtos';
+import { formatAgo } from '#/lib/utils';
+import { buttonClass, dangerButtonClass, inputClass } from '../ui';
+
+function HostRow({ host }: { host: HostSummary }) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState<string | null>(null);
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ['hosts'] });
+  const rename = useMutation({
+    mutationFn: (value: string) => renameHost(host.id, value),
+    onSuccess: () => {
+      setName(null);
+      void invalidate();
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: () => revokeHost(host.id),
+    onSuccess: invalidate,
+  });
+  const revoked = host.revokedAt !== null;
+
+  return (
+    <li className="py-1 border-b border-muted/30 flex flex-row flex-wrap items-center gap-2">
+      <span className={host.online ? 'text-green' : 'text-muted'}>●</span>
+      {name === null ? (
+        <span className={revoked ? 'line-through text-muted' : 'font-bold'}>
+          {host.name}
+        </span>
+      ) : (
+        <form
+          className="flex flex-row gap-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            rename.mutate(name);
+          }}
+        >
+          <input
+            className={inputClass}
+            value={name}
+            maxLength={64}
+            onChange={(e) => setName(e.target.value)}
+            aria-label="host name"
+          />
+          <button type="submit" className={buttonClass}>
+            save
+          </button>
+        </form>
+      )}
+      <span className="text-sm text-muted flex-1">
+        {revoked
+          ? 'revoked'
+          : host.online
+            ? host.daemon
+              ? 'online · daemon'
+              : 'online'
+            : host.lastSeenAt
+              ? `seen ${formatAgo(host.lastSeenAt)}`
+              : 'never connected'}
+      </span>
+      {!revoked && name === null && (
+        <span className="flex flex-row gap-1">
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => setName(host.name)}
+          >
+            rename
+          </button>
+          <button
+            type="button"
+            className={dangerButtonClass}
+            disabled={revoke.isPending}
+            onClick={() => {
+              if (
+                confirm(
+                  `Revoke "${host.name}"? Its pi processes disconnect now and must /agg login again.`,
+                )
+              ) {
+                revoke.mutate();
+              }
+            }}
+          >
+            revoke
+          </button>
+        </span>
+      )}
+      {(rename.error || revoke.error) && (
+        <span className="text-red w-full">
+          {(rename.error ?? revoke.error)?.message}
+        </span>
+      )}
+    </li>
+  );
+}
+
+export function HostList({ hosts }: { hosts: HostSummary[] }) {
+  return (
+    <Box>
+      <Box.Header title="hosts" uppercase />
+      {hosts.length === 0 ? (
+        <p className="text-muted">No machines yet.</p>
+      ) : (
+        <ul>
+          {hosts.map((h) => (
+            <HostRow key={h.id} host={h} />
+          ))}
+        </ul>
+      )}
+    </Box>
+  );
+}

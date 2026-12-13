@@ -33,6 +33,18 @@ public static partial class Database {
     return Open(path);
   }
 
+  public static string[] UserIds() => Directory.GetFiles(Path.Combine(Env.DB_DIR, "users"), "*.db")
+    .Select(f => Path.GetFileNameWithoutExtension(f))
+    .Where(id => IdPattern().IsMatch(id))
+    .ToArray();
+
+  // After a restart nothing is connected yet.
+  public static async Task MarkAllSessionsOffline() {
+    foreach (var userId in UserIds()) {
+      await Session.MarkAllOffline(userId);
+    }
+  }
+
   public static void DeleteUserFiles(string userId) {
     migratedUsers.TryRemove(userId, out _);
     SqliteConnection.ClearAllPools();

@@ -1,5 +1,7 @@
 using Aggregator;
+using System.Threading.RateLimiting;
 using Aggregator.Plugins;
+using Aggregator.Sockets;
 using Coravel;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 
 Crypto.Init(Env.MASTER_KEY);
 Database.Init();
+await Database.MarkAllSessionsOffline();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddProblemDetails();
@@ -62,6 +65,12 @@ if (Env.AUTH_CLIENT_ID != "") {
   });
 }
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options => {
+  options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+  options.AddPolicy("pair", context => RateLimitPartition.GetFixedWindowLimiter(
+    context.Connection.RemoteIpAddress?.ToString() ?? "",
+    _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+});
 
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -71,6 +80,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseMiddleware<CsrfHeader>();
 
 app.Services.UseScheduler(scheduler => {
@@ -79,6 +89,7 @@ app.Services.UseScheduler(scheduler => {
 });
 
 app.MapControllers();
+app.Map("/ws/host", (HttpContext context, ILogger<HostConnection> logger) => HostSocket.Handle(context, logger));
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 app.Run();

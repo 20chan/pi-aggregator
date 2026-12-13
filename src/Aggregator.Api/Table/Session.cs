@@ -1,0 +1,158 @@
+using Microsoft.Data.Sqlite;
+
+namespace Aggregator;
+
+// A mirrored pi session in its owner's db. name/cwd are encrypted; the rest is query metadata.
+public record struct Session(
+  string id,
+  string hostId,
+  string? parentSessionId,
+  string? runId,
+  string status,
+  string? model,
+  string? thinking,
+  string? leafId,
+  string? name,
+  string cwd,
+  DateTime createdAt,
+  DateTime updatedAt
+) {
+  public const string LIVE = "live";
+  public const string OFFLINE = "offline";
+
+  record Secret(string? name, string cwd);
+
+  const string COLUMNS = "id, hostId, parentSessionId, runId, status, model, thinking, leafId, enc, createdAt, updatedAt";
+
+  static Session Read(string userId, SqliteDataReader reader) {
+    var id = reader.GetString(0);
+    var secret = Crypto.OpenJson<Secret>(userId, $"session:{id}", (byte[])reader[8]);
+    return new(
+      id,
+      reader.GetString(1),
+      reader.GetStringOrNull(2),
+      reader.GetStringOrNull(3),
+      reader.GetString(4),
+      reader.GetStringOrNull(5),
+      reader.GetStringOrNull(6),
+      reader.GetStringOrNull(7),
+      secret.name,
+      secret.cwd,
+      reader.ReadTime(9),
+      reader.ReadTime(10)
+    );
+  }
+
+  public static async Task Upsert(string userId, Session session) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = $@"INSERT INTO session ({COLUMNS})
+      VALUES ($id, $hostId, $parentSessionId, $runId, $status, $model, $thinking, $leafId, $enc, $now, $now)
+      ON CONFLICT (id) DO UPDATE SET
+        hostId = excluded.hostId, parentSessionId = excluded.parentSessionId, runId = excluded.runId,
+        status = excluded.status, model = excluded.model, thinking = excluded.thinking,
+        leafId = excluded.leafId, enc = excluded.enc, updatedAt = excluded.updatedAt";
+    command.Parameters.AddWithValue("$id", session.id);
+    command.Parameters.AddWithValue("$hostId", session.hostId);
+    command.Parameters.AddWithValue("$parentSessionId", (object?)session.parentSessionId ?? DBNull.Value);
+    command.Parameters.AddWithValue("$runId", (object?)session.runId ?? DBNull.Value);
+    command.Parameters.AddWithValue("$status", session.status);
+    command.Parameters.AddWithValue("$model", (object?)session.model ?? DBNull.Value);
+    command.Parameters.AddWithValue("$thinking", (object?)session.thinking ?? DBNull.Value);
+    command.Parameters.AddWithValue("$leafId", (object?)session.leafId ?? DBNull.Value);
+    command.Parameters.AddWithValue("$enc", Crypto.SealJson(userId, $"session:{session.id}", new Secret(session.name, session.cwd)));
+    command.Parameters.AddWithValue("$now", Database.Now());
+    await command.ExecuteNonQueryAsync();
+  }
+
+  public static async Task<Session?> Get(string userId, string id) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = $"SELECT {COLUMNS} FROM session WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+
+    using var reader = await command.ExecuteReaderAsync();
+    return reader.Read() ? Read(userId, reader) : null;
+  }
+
+  public static async Task<Session[]> List(string userId, string[] hostIds, int limit) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    var names = hostIds.Select((_, i) => $"$h{i}").ToArray();
+    command.CommandText = $"SELECT {COLUMNS} FROM session WHERE hostId IN ({string.Join(", ", names)}) ORDER BY updatedAt DESC LIMIT $limit";
+    for (var i = 0; i < hostIds.Length; i++) {
+      command.Parameters.AddWithValue(names[i], hostIds[i]);
+    }
+    command.Parameters.AddWithValue("$limit", limit);
+
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new List<Session>();
+    while (reader.Read()) {
+      result.Add(Read(userId, reader));
+    }
+    return result.ToArray();
+  }
+
+  public static async Task SetStatus(string userId, string id, string status) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE session SET status = $status WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$status", status);
+    await command.ExecuteNonQueryAsync();
+  }
+
+  public static async Task Touch(string userId, string id) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE session SET updatedAt = $now WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$now", Database.Now());
+    await command.ExecuteNonQueryAsync();
+  }
+
+  // Artifact files are not covered by the cascade; returns their ids so the caller deletes them.
+  public static async Task<string[]> Delete(string userId, string id) {
+    using var conn = Database.User(userId);
+    var artifactIds = new List<string>();
+    using (var command = conn.CreateCommand()) {
+      command.CommandText = "SELECT id FROM artifact WHERE sessionId = $id OR sessionId IN (SELECT id FROM session WHERE parentSessionId = $id)";
+      command.Parameters.AddWithValue("$id", id);
+      using var reader = await command.ExecuteReaderAsync();
+      while (reader.Read()) {
+        artifactIds.Add(reader.GetString(0));
+      }
+    }
+
+    using (var command = conn.CreateCommand()) {
+      command.CommandText = "DELETE FROM session WHERE id = $id OR parentSessionId = $id";
+      command.Parameters.AddWithValue("$id", id);
+      await command.ExecuteNonQueryAsync();
+    }
+    return artifactIds.ToArray();
+  }
+
+  public static async Task<string[]> ListIdsOlderThan(string userId, DateTime cutoff) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT id FROM session WHERE updatedAt < $cutoff AND status <> $live AND parentSessionId IS NULL";
+    command.Parameters.AddWithValue("$cutoff", Database.Time(cutoff));
+    command.Parameters.AddWithValue("$live", LIVE);
+
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new List<string>();
+    while (reader.Read()) {
+      result.Add(reader.GetString(0));
+    }
+    return result.ToArray();
+  }
+
+  // After a restart nothing is connected yet.
+  public static async Task MarkAllOffline(string userId) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE session SET status = $offline WHERE status <> $offline";
+    command.Parameters.AddWithValue("$offline", OFFLINE);
+    await command.ExecuteNonQueryAsync();
+  }
+}
