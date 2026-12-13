@@ -161,6 +161,163 @@ try {
     );
   });
 
+  const base = () => `/api/hosts/${session?.hostId}/sessions/${session?.id}`;
+  const userTexts = async () =>
+    (await entriesOf())
+      .filter((r) => r.entry.message?.role === 'user')
+      .map((r) => text(r.entry.message?.content));
+  const waitIdle = async () =>
+    await waitFor('idle', async () => {
+      const s = await web.req<Summary>('GET', base());
+      return s.live && !s.live.busy;
+    });
+
+  await step('web prompt starts a run when idle', async () => {
+    await web.req('POST', `${base()}/prompt`, {
+      text: 'from the phone',
+      mode: 'queue',
+    });
+    await waitFor('reply', async () =>
+      (await entriesOf()).some(
+        (r) => text(r.entry.message?.content ?? '') === 'echo: from the phone',
+      ),
+    );
+    await waitIdle();
+  });
+
+  await step(
+    'queue while busy: edit, reorder, delete, then dispatch in order',
+    async () => {
+      const long = `slow ${'x'.repeat(90)}`;
+      await web.req('POST', `${base()}/prompt`, { text: long, mode: 'queue' });
+      await waitFor(
+        'busy',
+        async () => (await web.req<Summary>('GET', base())).live?.busy,
+      );
+      for (const t of ['q1', 'q2', 'q3']) {
+        const r = await web.req<{ delivered: string }>(
+          'POST',
+          `${base()}/prompt`,
+          { text: t, mode: 'queue' },
+        );
+        assert.equal(r.delivered, 'queued');
+      }
+      let queue = await web.req<{ id: string; text: string }[]>(
+        'GET',
+        `${base()}/queue`,
+      );
+      assert.deepEqual(
+        queue.map((q) => q.text),
+        ['q1', 'q2', 'q3'],
+      );
+      await web.req('PUT', `${base()}/queue/${queue[1].id}`, {
+        text: 'q2 edited',
+      });
+      await web.req('POST', `${base()}/queue/reorder`, {
+        ids: [queue[2].id, queue[1].id, queue[0].id],
+      });
+      await web.req('DELETE', `${base()}/queue/${queue[0].id}`);
+      queue = await web.req('GET', `${base()}/queue`);
+      assert.deepEqual(
+        queue.map((q) => q.text),
+        ['q3', 'q2 edited'],
+      );
+
+      await waitFor(
+        'queue drained',
+        async () => {
+          const texts = await userTexts();
+          return (
+            texts.includes('q2 edited') &&
+            (await web.req<unknown[]>('GET', `${base()}/queue`)).length === 0
+          );
+        },
+        30_000,
+      );
+      await waitIdle();
+      const texts = await userTexts();
+      assert.deepEqual(texts.slice(-3), [long, 'q3', 'q2 edited']);
+    },
+  );
+
+  await step('steer goes into the running turn', async () => {
+    await web.req('POST', `${base()}/prompt`, {
+      text: `steer-me ${'y'.repeat(90)}`,
+      mode: 'queue',
+    });
+    await waitFor(
+      'busy',
+      async () => (await web.req<Summary>('GET', base())).live?.busy,
+    );
+    const r = await web.req<{ delivered: string }>('POST', `${base()}/prompt`, {
+      text: 'steered',
+      mode: 'now',
+    });
+    assert.equal(r.delivered, 'steer');
+    await waitFor(
+      'steered reply',
+      async () =>
+        (await entriesOf()).some(
+          (r) => text(r.entry.message?.content ?? '') === 'echo: steered',
+        ),
+      30_000,
+    );
+    await waitIdle();
+  });
+
+  await step('stop + clear aborts the run and empties the queue', async () => {
+    await web.req('POST', `${base()}/prompt`, {
+      text: `abort-me ${'z'.repeat(200)}`,
+      mode: 'queue',
+    });
+    await waitFor(
+      'busy',
+      async () => (await web.req<Summary>('GET', base())).live?.busy,
+    );
+    await web.req('POST', `${base()}/prompt`, {
+      text: 'never sent',
+      mode: 'queue',
+    });
+    await web.req('POST', `${base()}/abort`, { clearQueue: true });
+    await waitIdle();
+    assert.equal(
+      (await web.req<unknown[]>('GET', `${base()}/queue`)).length,
+      0,
+    );
+    const assistants = (await entriesOf()).filter(
+      (r) => r.entry.message?.role === 'assistant',
+    );
+    assert.equal(
+      (assistants.at(-1)?.entry.message as { stopReason?: string }).stopReason,
+      'aborted',
+    );
+    assert.ok(!(await userTexts()).includes('never sent'));
+  });
+
+  await step('models are listed from the host', async () => {
+    const { models } = await web.req<{ models: { id: string }[] }>(
+      'GET',
+      `${base()}/models`,
+    );
+    assert.ok(models.some((m) => m.id === 'fake/echo'));
+    await web.req('POST', `${base()}/model`, { model: 'fake/echo' });
+  });
+
+  await step('session title comes from the first prompt', async () => {
+    const s = await web.req<Summary & { title: string }>('GET', base());
+    assert.equal(s.title, 'hello there');
+  });
+
+  await step('retention validates input', async () => {
+    await assert.rejects(
+      web.req('PUT', '/api/settings/retention', { days: 0 }),
+      /400/,
+    );
+    await web.req('PUT', '/api/settings/retention', { days: 30 });
+    await web.req('PUT', '/api/settings/retention', { days: null });
+    await assert.rejects(web.req('DELETE', base()), /409/);
+  });
+
   await step('session goes offline when pi exits', async () => {
     pi?.stop();
     await waitFor('offline', async () => {
@@ -169,6 +326,15 @@ try {
       );
       return s && !s.connected && s.status === 'offline';
     });
+  });
+
+  await step('an offline mirror can be deleted', async () => {
+    await web.req('DELETE', base());
+    assert.ok(
+      !(await web.req<Summary[]>('GET', '/api/sessions')).some(
+        (s) => s.id === session?.id,
+      ),
+    );
   });
 } finally {
   pi?.stop();

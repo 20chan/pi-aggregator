@@ -4,6 +4,9 @@ import { createFileRoute } from '@tanstack/react-router';
 import { sessionQueryOptions } from '#/components/queries';
 import {
   ArtifactContext,
+  Composer,
+  QueuePanel,
+  SessionControls,
   SessionHeader,
   Transcript,
   useSessionStream,
@@ -28,14 +31,23 @@ function RouteComponent() {
 
   return (
     <ArtifactContext value={(id) => `${base}/artifacts/${id}`}>
-      <Page className="flex flex-col min-h-[calc(100dvh-var(--header-height))]">
+      <Page className="flex flex-col min-h-[calc(100dvh-var(--header-height))] pb-0">
         <SessionHeader
           summary={summary}
           state={stream.state}
           open={stream.open}
         />
+        <SessionControls base={base} state={stream.state} />
         <div className="flex-1">
           <Transcript stream={stream} />
+        </div>
+        <div className="sticky bottom-0 bg-bg pb-[env(safe-area-inset-bottom)] z-10">
+          <QueuePanel base={base} queue={stream.queue} />
+          <Composer
+            base={base}
+            state={stream.state}
+            queueLength={stream.queue.length}
+          />
         </div>
       </Page>
     </ArtifactContext>

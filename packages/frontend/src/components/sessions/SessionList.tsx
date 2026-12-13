@@ -1,7 +1,7 @@
 import { Box } from '@pi-aggregator/design/components';
 import { Link } from '@tanstack/react-router';
 import type { HostSummary, SessionSummary } from '#/lib/dtos';
-import { formatAgo, shortPath } from '#/lib/utils';
+import { formatAgo, sessionLabel } from '#/lib/utils';
 import { StatusDot } from '../session/SessionHeader';
 
 function SessionRow({
@@ -25,7 +25,7 @@ function SessionRow({
         <StatusDot state={session} />
         <span className="truncate flex-1 min-w-0">
           {depth > 0 && <span className="text-muted">↳ </span>}
-          {session.name ?? shortPath(session.cwd)}
+          {sessionLabel(session)}
           {session.live?.waitingUi && (
             <span className="text-yellow"> · needs input</span>
           )}

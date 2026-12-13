@@ -86,6 +86,7 @@ app.UseMiddleware<CsrfHeader>();
 app.Services.UseScheduler(scheduler => {
   scheduler.Schedule(Crypto.EvictIdleDeks).EveryFiveMinutes();
   scheduler.ScheduleAsync(PairingCode.DeleteExpired).Hourly();
+  scheduler.ScheduleAsync(RetentionJob.Run).DailyAtHour(4).PreventOverlapping("retention");
 });
 
 app.MapControllers();

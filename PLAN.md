@@ -16,7 +16,7 @@ relay). Neither supports team accounts or OIDC.
 |---|---|---|
 | M0 skeleton + login | ✅ done | dev login for local runs; real OIDC needs the auth.example.com client |
 | M1 enroll + live mirror | ✅ done | e2e: `node packages/plugin/test/e2e/run.ts` |
-| M2 drive + queue | ⬜ todo | |
+| M2 drive + queue | ✅ done | |
 | M3 subagent children + artifacts | ⬜ todo | |
 | M4 PWA + push | ⬜ todo | |
 | M5 headless host daemon | ⬜ todo | |
@@ -281,10 +281,11 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - **Done when:** a TUI session on the desktop streams live to the phone and survives a server restart.
 
 **M2: drive + queue**
-- [ ] Prompt / steer / queue CRUD + reorder / stop / stop + clear
-- [ ] Model + thinking pickers; compact
-- [ ] Queue dispatcher on `agent_settled`; terminal input shown as it arrives
-- [ ] `/settings` retention (default forever) + daily cleanup job; manual session delete
+- [x] Prompt / steer / queue CRUD + reorder / stop / stop + clear
+- [x] Model + thinking pickers; compact
+- [x] Queue dispatcher on idle state (not busy, nothing pending in pi, no dialog); terminal input shown as it arrives
+- [x] `/settings` retention (default forever) + daily cleanup job; manual session delete (offline mirrors only, recursive over children)
+- [x] Session title = first user message (encrypted) when the session has no name
 - **Done when:** a session on the desktop is driven from the phone the same way as in the CLI.
 
 **M3: subagent children + artifacts**
@@ -325,6 +326,8 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D13 | No plugin outbox: after each (re)connect the plugin re-announces its session; the server replies `known` (stored entry ids) and the plugin sends the rest | Entries are append-only with stable ids, so a diff is simpler than seq/ack bookkeeping; deltas are allowed to drop |
 | D14 | Browser SSE event id = the entry's `seq` (user-db rowid) | `EventSource` resumes with `Last-Event-ID` on its own; the server filters duplicates published during the backlog |
 | D15 | System messages are mirrored as stubs (role only); compaction drops `systemMessage` | They hold the whole prompt and tool declarations (tens of KB each) and are never shown |
+| D17 | Queue dispatch runs off the host socket's receive loop (`QueueDispatcher.Kick`) | Awaiting it there deadlocks: the prompt's `result` frame arrives on that same loop |
+| D18 | A dispatched prompt that never makes the agent busy releases the queue after 5 s | e.g. an extension command consumed it; otherwise the queue would stall forever |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -334,6 +337,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M2 · Drive from the web: send/steer/queue (edit, reorder, delete), stop / stop + clear, model + thinking, compact, retention settings + daily job, mirror delete, session titles. e2e covers queue order after edit/reorder/delete, steer, abort+clear, models, retention validation. Found and fixed a dispatch deadlock (D17).
 - 2026-12-14 · M1 · Pairing + host socket + encrypted mirror + SSE + overview/hosts/transcript UI. e2e passes against pi 1.4.0 (pair, live session, entries/deltas/busy, SSE resume, no plaintext in user db, offline on exit). Screenshots checked at 390px. Session titles fall back to cwd (no first-message title yet).
 - 2026-12-14 · M0 · Skeleton: .NET API (sqlite root/user dbs + migrations, AES-GCM crypto, cookie + OIDC auth, dev login, CSRF header), protocol types, SPA shell. Smoke-tested with dev login; real OIDC login still untested (needs client registration).
 - 2026-12-14 · plan · Host login changed from OIDC device flow to a one-time pairing code made in the web (D3). Retention is forever by default and editable per user (D9, §5.4). Roles deferred.

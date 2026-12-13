@@ -1,6 +1,6 @@
 import { cn } from '@pi-aggregator/design';
 import type { SessionState, SessionSummary } from '#/lib/dtos';
-import { shortPath } from '#/lib/utils';
+import { sessionLabel } from '#/lib/utils';
 
 export function StatusDot({ state }: { state: SessionState | null }) {
   const busy = state?.live?.busy;
@@ -34,7 +34,7 @@ export function SessionHeader({
     <div className="border-b border-muted pb-1 mb-2">
       <div className="flex flex-row items-center gap-2 min-w-0">
         <StatusDot state={s} />
-        <span className="font-bold truncate">{s.name ?? shortPath(s.cwd)}</span>
+        <span className="font-bold truncate">{sessionLabel(s)}</span>
         {!open && (
           <span className="text-muted text-sm shrink-0">(reconnecting)</span>
         )}

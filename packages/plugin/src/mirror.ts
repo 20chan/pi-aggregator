@@ -32,6 +32,7 @@ export class Mirror {
   private lastState = '';
   private waitingUi: LiveState['waitingUi'] = null;
   private model: Model | undefined;
+  private title: string | undefined;
   private deltaTimer: NodeJS.Timeout | null = null;
   private pendingDelta: unknown;
   private toolTimers = new Map<string, NodeJS.Timeout>();
@@ -60,6 +61,7 @@ export class Mirror {
       id: sm.getSessionId(),
       cwd: sm.getCwd(),
       name: this.pi.getSessionName(),
+      title: this.findTitle(),
       model: this.modelId(),
       thinking: this.pi.getThinkingLevel(),
       leafId: sm.getLeafId(),
@@ -117,6 +119,7 @@ export class Mirror {
         model: info.model,
         thinking: info.thinking,
         name: info.name,
+        title: info.title,
       });
     }
   }
@@ -265,6 +268,20 @@ export class Mirror {
     }
   }
 
+  private findTitle() {
+    if (this.title === undefined) {
+      for (const entry of this.ctx.sessionManager.getEntries()) {
+        const text =
+          entry.type === 'message' ? firstUserText(entry.message) : undefined;
+        if (text) {
+          this.title = text;
+          break;
+        }
+      }
+    }
+    return this.title;
+  }
+
   private modelId() {
     return this.model ? `${this.model.provider}/${this.model.id}` : undefined;
   }
@@ -276,6 +293,24 @@ export class Mirror {
       waitingUi: this.waitingUi,
     };
   }
+}
+
+export function firstUserText(message: unknown): string | undefined {
+  const m = message as { role?: string; content?: unknown };
+  if (m?.role !== 'user') {
+    return undefined;
+  }
+  const text =
+    typeof m.content === 'string'
+      ? m.content
+      : Array.isArray(m.content)
+        ? m.content
+            .filter((c: { type?: string }) => c?.type === 'text')
+            .map((c: { text?: string }) => c.text ?? '')
+            .join(' ')
+        : '';
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line ? line.slice(0, 80) : undefined;
 }
 
 function toContent(content: PromptContent[]) {

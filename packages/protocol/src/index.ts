@@ -21,6 +21,8 @@ export interface SessionInfo {
   id: string;
   cwd: string;
   name?: string;
+  /** First user message, truncated: a list label when the session has no name. */
+  title?: string;
   /** `provider/modelId` */
   model?: string;
   thinking?: string;
@@ -81,6 +83,7 @@ export type HostMessage =
       model?: string;
       thinking?: string;
       name?: string;
+      title?: string;
     }
   | {
       type: 'delta';

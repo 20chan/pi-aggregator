@@ -9,6 +9,8 @@ export interface SessionState {
   readOnly: boolean;
   live: LiveState | null;
   name: string | null;
+  /** First user message, truncated. */
+  title: string | null;
   cwd: string;
   /** `provider/modelId` */
   model: string | null;

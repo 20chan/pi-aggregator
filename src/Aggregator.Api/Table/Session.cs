@@ -13,6 +13,8 @@ public record struct Session(
   string? thinking,
   string? leafId,
   string? name,
+  // First user message (truncated) for lists when the session has no name.
+  string? title,
   string cwd,
   DateTime createdAt,
   DateTime updatedAt
@@ -20,7 +22,7 @@ public record struct Session(
   public const string LIVE = "live";
   public const string OFFLINE = "offline";
 
-  record Secret(string? name, string cwd);
+  record Secret(string? name, string cwd, string? title = null);
 
   const string COLUMNS = "id, hostId, parentSessionId, runId, status, model, thinking, leafId, enc, createdAt, updatedAt";
 
@@ -37,6 +39,7 @@ public record struct Session(
       reader.GetStringOrNull(6),
       reader.GetStringOrNull(7),
       secret.name,
+      secret.title,
       secret.cwd,
       reader.ReadTime(9),
       reader.ReadTime(10)
@@ -60,7 +63,7 @@ public record struct Session(
     command.Parameters.AddWithValue("$model", (object?)session.model ?? DBNull.Value);
     command.Parameters.AddWithValue("$thinking", (object?)session.thinking ?? DBNull.Value);
     command.Parameters.AddWithValue("$leafId", (object?)session.leafId ?? DBNull.Value);
-    command.Parameters.AddWithValue("$enc", Crypto.SealJson(userId, $"session:{session.id}", new Secret(session.name, session.cwd)));
+    command.Parameters.AddWithValue("$enc", Crypto.SealJson(userId, $"session:{session.id}", new Secret(session.name, session.cwd, session.title)));
     command.Parameters.AddWithValue("$now", Database.Now());
     await command.ExecuteNonQueryAsync();
   }
@@ -111,12 +114,18 @@ public record struct Session(
     await command.ExecuteNonQueryAsync();
   }
 
-  // Artifact files are not covered by the cascade; returns their ids so the caller deletes them.
+  // Deletes the session and all nested subagent children. Artifact files are not covered by the
+  // cascade, so their ids are returned for the caller to delete.
   public static async Task<string[]> Delete(string userId, string id) {
+    const string TREE = @"WITH RECURSIVE tree(id) AS (
+      SELECT $id UNION SELECT s.id FROM session s JOIN tree t ON s.parentSessionId = t.id)";
+
     using var conn = Database.User(userId);
+    using var tx = conn.BeginTransaction();
     var artifactIds = new List<string>();
     using (var command = conn.CreateCommand()) {
-      command.CommandText = "SELECT id FROM artifact WHERE sessionId = $id OR sessionId IN (SELECT id FROM session WHERE parentSessionId = $id)";
+      command.Transaction = tx;
+      command.CommandText = $"{TREE} SELECT id FROM artifact WHERE sessionId IN (SELECT id FROM tree)";
       command.Parameters.AddWithValue("$id", id);
       using var reader = await command.ExecuteReaderAsync();
       while (reader.Read()) {
@@ -125,10 +134,12 @@ public record struct Session(
     }
 
     using (var command = conn.CreateCommand()) {
-      command.CommandText = "DELETE FROM session WHERE id = $id OR parentSessionId = $id";
+      command.Transaction = tx;
+      command.CommandText = $"{TREE} DELETE FROM session WHERE id IN (SELECT id FROM tree)";
       command.Parameters.AddWithValue("$id", id);
       await command.ExecuteNonQueryAsync();
     }
+    tx.Commit();
     return artifactIds.ToArray();
   }
 

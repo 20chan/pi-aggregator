@@ -1,5 +1,8 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aggregator.Plugins;
 using Aggregator.Sockets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -56,6 +59,7 @@ public class SessionController: Controller {
       }
       var live = HostHub.Get(host.userId, session.id);
       await Sockets.Events.Write(HttpContext, new SseEvent("state", HostHub.StateJson(live, live?.info ?? session).ToJsonString()));
+      await Sockets.Events.Write(HttpContext, new SseEvent("queue", QueueDispatcher.QueueJson(await QueueItem.List(host.userId, session.id))));
       await Response.Body.FlushAsync();
 
       // Entries published while the backlog was read would otherwise arrive twice.
@@ -84,13 +88,182 @@ public class SessionController: Controller {
     }
   }
 
+  public record PromptRequest(string text, string[]? artifactIds, [Required] string mode);
+
+  // mode "now": start, or steer into the running turn. mode "queue": start if idle, else wait in the editable queue.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/prompt")]
+  public async Task<IActionResult> Prompt(string hostId, string sessionId, [FromBody] PromptRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var artifactIds = req.artifactIds ?? [];
+    if (req.text.Trim().Length == 0 && artifactIds.Length == 0) {
+      return BadRequest(new { error = "empty prompt" });
+    }
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"prompt.{req.mode}");
+
+    var queueEmpty = (await QueueItem.List(host.userId, session.id)).Length == 0;
+    switch (req.mode) {
+      case "now":
+        var result = await QueueDispatcher.SendPrompt(live, req.text, artifactIds, live.state.busy ? "steer" : null);
+        return Content(result.ValueKind == JsonValueKind.Undefined ? "null" : result.GetRawText(), "application/json");
+      case "queue":
+        if (queueEmpty && QueueDispatcher.Idle(live)) {
+          live.dispatching = true;
+          try {
+            await QueueDispatcher.SendPrompt(live, req.text, artifactIds, null);
+          } catch {
+            live.dispatching = false;
+            throw;
+          }
+          return Ok(new { delivered = "started" });
+        }
+        var item = await QueueItem.Add(host.userId, session.id, req.text, artifactIds);
+        await QueueDispatcher.PublishQueue(host.userId, session.id);
+        return Ok(new { delivered = "queued", item.id });
+      default:
+        return BadRequest(new { error = "mode must be now or queue" });
+    }
+  }
+
+  [HttpGet("hosts/{hostId}/sessions/{sessionId}/queue")]
+  public async Task<IActionResult> Queue(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId);
+    return Content(QueueDispatcher.QueueJson(await QueueItem.List(host.userId, session.id)), "application/json");
+  }
+
+  public record QueueEditRequest([Required] string text);
+
+  [HttpPut("hosts/{hostId}/sessions/{sessionId}/queue/{itemId}")]
+  public async Task<IActionResult> EditQueueItem(string hostId, string sessionId, string itemId, [FromBody] QueueEditRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (!await QueueItem.UpdateText(host.userId, session.id, itemId, req.text)) {
+      return NotFound(new { error = "already sent or removed" });
+    }
+    await QueueDispatcher.PublishQueue(host.userId, session.id);
+    return NoContent();
+  }
+
+  [HttpDelete("hosts/{hostId}/sessions/{sessionId}/queue/{itemId}")]
+  public async Task<IActionResult> DeleteQueueItem(string hostId, string sessionId, string itemId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (!await QueueItem.Delete(host.userId, session.id, itemId)) {
+      return NotFound(new { error = "already sent or removed" });
+    }
+    await QueueDispatcher.PublishQueue(host.userId, session.id);
+    return NoContent();
+  }
+
+  public record ReorderRequest([Required] string[] ids);
+
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/queue/reorder")]
+  public async Task<IActionResult> ReorderQueue(string hostId, string sessionId, [FromBody] ReorderRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    await QueueItem.Reorder(host.userId, session.id, req.ids);
+    await QueueDispatcher.PublishQueue(host.userId, session.id);
+    return NoContent();
+  }
+
+  public record AbortRequest(bool clearQueue = false);
+
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/abort")]
+  public async Task<IActionResult> Abort(string hostId, string sessionId, [FromBody] AbortRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (req.clearQueue) {
+      await QueueItem.Clear(host.userId, session.id);
+      await QueueDispatcher.PublishQueue(host.userId, session.id);
+    }
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, req.clearQueue ? "abort.clear" : "abort");
+    await live.connection.Request(new JsonObject { ["type"] = "abort", ["sessionId"] = session.id });
+    return NoContent();
+  }
+
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/compact")]
+  public async Task<IActionResult> Compact(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "compact");
+    await live.connection.Request(new JsonObject { ["type"] = "compact", ["sessionId"] = session.id });
+    return NoContent();
+  }
+
+  [HttpGet("hosts/{hostId}/sessions/{sessionId}/models")]
+  public async Task<IActionResult> Models(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    var result = await live.connection.Request(new JsonObject { ["type"] = "listModels", ["sessionId"] = session.id });
+    return Content(result.GetRawText(), "application/json");
+  }
+
+  public record ModelRequest(string? model, string? thinking);
+
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/model")]
+  public async Task<IActionResult> SetModel(string hostId, string sessionId, [FromBody] ModelRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "model");
+    if (req.model != null) {
+      await live.connection.Request(new JsonObject { ["type"] = "setModel", ["sessionId"] = session.id, ["model"] = req.model });
+    }
+    if (req.thinking != null) {
+      await live.connection.Request(new JsonObject { ["type"] = "setThinking", ["sessionId"] = session.id, ["level"] = req.thinking });
+    }
+    return NoContent();
+  }
+
+  // Removes the mirror only; the pi session file on the host is untouched.
+  [HttpDelete("hosts/{hostId}/sessions/{sessionId}")]
+  public async Task<IActionResult> Delete(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);
+    if (HostHub.Get(host.userId, session.id) != null) {
+      return Conflict(new { error = "session is connected; close it in pi first" });
+    }
+    Artifact.DeleteFiles(host.userId, await Session.Delete(host.userId, session.id));
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "session.delete");
+    Sockets.HostSocket.PublishHost(host.id, "session", session.id);
+    return NoContent();
+  }
+
+  [HttpGet("hosts/{hostId}/sessions/{sessionId}/artifacts/{artifactId}")]
+  public async Task<IActionResult> GetArtifact(string hostId, string sessionId, string artifactId) {
+    var (host, session) = await Resolve(hostId, sessionId);
+    var artifact = await Artifact.Read(host.userId, artifactId);
+    if (artifact == null || artifact.Value.sessionId != session.id) {
+      return NotFound();
+    }
+    Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+    // Uploaded/agent files may be HTML or SVG; never render them inline on our origin.
+    var inline = artifact.Value.mime.StartsWith("image/") && artifact.Value.mime != "image/svg+xml";
+    Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    Response.Headers.XContentTypeOptions = "nosniff";
+    return File(artifact.Value.data, inline ? artifact.Value.mime : "application/octet-stream", inline ? null : artifact.Value.name ?? artifactId);
+  }
+
+  const long MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/artifacts")]
+  [RequestSizeLimit(MAX_UPLOAD_BYTES + 64 * 1024)]
+  public async Task<IActionResult> Upload(string hostId, string sessionId, IFormFile file) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (file.Length > MAX_UPLOAD_BYTES) {
+      return BadRequest(new { error = "file too large" });
+    }
+    if (!file.ContentType.StartsWith("image/")) {
+      return BadRequest(new { error = "only images can be attached to prompts" });
+    }
+    using var buffer = new MemoryStream();
+    await file.CopyToAsync(buffer);
+    var id = await Artifact.Save(host.userId, session.id, buffer.ToArray(), file.ContentType, file.FileName);
+    return Ok(new { id, mime = file.ContentType, size = file.Length });
+  }
+
   async Task<Host[]> VisibleHosts() => await Host.List(HttpContext.User.UserId());
 
   async Task<(Host host, Session session)> Resolve(string hostId, string sessionId, string level = Access.READ) {
     var host = await Access.Require(HttpContext.User, hostId, level);
     var session = await Session.Get(host.userId, sessionId);
     if (session == null || session.Value.hostId != host.id) {
-      throw new Plugins.HttpError(404, "session not found");
+      throw new HttpError(404, "session not found");
     }
     return (host, session.Value);
   }

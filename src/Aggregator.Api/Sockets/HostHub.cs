@@ -91,6 +91,7 @@ public static class HostHub {
     ["readOnly"] = live?.readOnly ?? session.parentSessionId != null,
     ["live"] = live == null ? null : JsonSerializer.SerializeToNode(live.state),
     ["name"] = session.name,
+    ["title"] = session.title,
     ["cwd"] = session.cwd,
     ["model"] = session.model,
     ["thinking"] = session.thinking,

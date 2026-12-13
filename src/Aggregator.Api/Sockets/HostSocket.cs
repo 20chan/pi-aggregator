@@ -46,7 +46,7 @@ public static class HostSocket {
         if (message == null) {
           break;
         }
-        await Dispatch(connection, message.RootElement);
+        await Dispatch(connection, message.RootElement, logger);
       }
     } catch (WebSocketException) {
       // peer vanished; cleanup below
@@ -63,7 +63,7 @@ public static class HostSocket {
     }
   }
 
-  static async Task Dispatch(HostConnection connection, JsonElement message) {
+  static async Task Dispatch(HostConnection connection, JsonElement message, ILogger logger) {
     var userId = connection.userId;
     switch (message.GetProperty("type").GetString()) {
       case "session": {
@@ -79,6 +79,8 @@ public static class HostSocket {
         var known = new JsonArray((await Entry.ListIds(userId, session.id)).Select(id => (JsonNode?)id).ToArray());
         await connection.Send(new JsonObject { ["type"] = "known", ["sessionId"] = session.id, ["entryIds"] = known });
         await PublishState(userId, session.id);
+        await QueueDispatcher.PublishQueue(userId, session.id);
+        QueueDispatcher.Kick(live, logger);
         break;
       }
       case "entries": {
@@ -89,10 +91,11 @@ public static class HostSocket {
         var topic = Events.SessionTopic(userId, sessionId);
         var any = false;
         foreach (var entry in message.GetProperty("entries").EnumerateArray()) {
-          var seq = await Entry.Insert(userId, sessionId, entry);
+          var stored = await Artifact.ExtractImages(userId, sessionId, entry);
+          var seq = await Entry.Insert(userId, sessionId, stored);
           if (seq != null) {
             any = true;
-            Events.Publish(topic, new SseEvent("entry", $"{{\"seq\":{seq},\"entry\":{entry.GetRawText()}}}", seq));
+            Events.Publish(topic, new SseEvent("entry", $"{{\"seq\":{seq},\"entry\":{stored.GetRawText()}}}", seq));
           }
         }
         if (any) {
@@ -117,12 +120,14 @@ public static class HostSocket {
           model = message.TryGetProperty("model", out var model) ? model.GetString() : live.info.model,
           thinking = message.TryGetProperty("thinking", out var thinking) ? thinking.GetString() : live.info.thinking,
           name = message.TryGetProperty("name", out var name) ? name.GetString() : live.info.name,
+          title = message.TryGetProperty("title", out var title) ? title.GetString() : live.info.title,
         };
         if (info != live.info) {
           live.info = info;
           await Session.Upsert(userId, info);
         }
         await PublishState(userId, sessionId);
+        QueueDispatcher.Kick(live, logger);
         break;
       }
       case "delta": {
@@ -174,6 +179,7 @@ public static class HostSocket {
       Str("thinking"),
       Str("leafId"),
       Str("name"),
+      Str("title"),
       Str("cwd") ?? "",
       DateTime.UtcNow,
       DateTime.UtcNow
