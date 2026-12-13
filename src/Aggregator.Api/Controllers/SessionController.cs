@@ -239,6 +239,46 @@ public class SessionController: Controller {
     return File(artifact.Value.data, inline ? artifact.Value.mime : "application/octet-stream", inline ? null : artifact.Value.name ?? artifactId);
   }
 
+  [HttpGet("hosts/{hostId}/sessions/{sessionId}/artifacts")]
+  public async Task<IActionResult> ListArtifacts(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId);
+    return Ok(await Artifact.List(host.userId, session.id));
+  }
+
+  public record FileRequest([Required] string path);
+
+  // Copies a file from the host into the session's artifacts. Owner only: it reads anything the pi user can.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/files")]
+  public async Task<IActionResult> FetchFile(string hostId, string sessionId, [FromBody] FileRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);
+    var live = HostHub.Require(host.userId, session.parentSessionId == null ? session.id : await RootSessionId(host.userId, session));
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "file.read");
+    var result = await live.connection.Request(new JsonObject {
+      ["type"] = "readFile",
+      ["sessionId"] = live.info.id,
+      ["path"] = req.path,
+    }, TimeSpan.FromSeconds(60));
+
+    var data = Convert.FromBase64String(result.GetProperty("data").GetString() ?? "");
+    var mime = result.GetProperty("mimeType").GetString() ?? "application/octet-stream";
+    var name = result.TryGetProperty("name", out var n) ? n.GetString() : null;
+    var id = await Artifact.Save(host.userId, session.id, data, mime, name);
+    return Ok(new { id, mime, name, size = data.Length });
+  }
+
+  // Subagent children run on their parent's pi process; file reads go through the root session.
+  static async Task<string> RootSessionId(string userId, Session session) {
+    var current = session;
+    for (var depth = 0; current.parentSessionId != null && depth < 16; depth++) {
+      var parent = await Session.Get(userId, current.parentSessionId);
+      if (parent == null) {
+        break;
+      }
+      current = parent.Value;
+    }
+    return current.id;
+  }
+
   const long MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/artifacts")]

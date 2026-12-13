@@ -57,6 +57,24 @@ public record struct Artifact(string id, string sessionId, string mime, long siz
     return new(id, reader.GetString(0), reader.GetString(1), reader.GetInt64(2), secret.name, data);
   }
 
+  public record Info(string id, string mime, long size, string? name, DateTime createdAt);
+
+  public static async Task<Info[]> List(string userId, string sessionId) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT id, mime, size, enc, createdAt FROM artifact WHERE sessionId = $sessionId ORDER BY createdAt DESC";
+    command.Parameters.AddWithValue("$sessionId", sessionId);
+
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new List<Info>();
+    while (reader.Read()) {
+      var id = reader.GetString(0);
+      var secret = Crypto.OpenJson<Secret>(userId, $"artifact-meta:{id}", (byte[])reader[3]);
+      result.Add(new(id, reader.GetString(1), reader.GetInt64(2), secret.name, reader.ReadTime(4)));
+    }
+    return result.ToArray();
+  }
+
   public static void DeleteFiles(string userId, IEnumerable<string> ids) {
     foreach (var id in ids.Where(IsId)) {
       File.Delete(FilePath(userId, id));

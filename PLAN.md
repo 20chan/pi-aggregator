@@ -17,7 +17,7 @@ relay). Neither supports team accounts or OIDC.
 | M0 skeleton + login | ✅ done | dev login for local runs; real OIDC needs the auth.example.com client |
 | M1 enroll + live mirror | ✅ done | e2e: `node packages/plugin/test/e2e/run.ts` |
 | M2 drive + queue | ✅ done | |
-| M3 subagent children + artifacts | ⬜ todo | |
+| M3 subagent children + artifacts | ✅ done | custom `sessionDir` children not covered (D19) |
 | M4 PWA + push | ⬜ todo | |
 | M5 headless host daemon | ⬜ todo | |
 | M6 team sharing | ⬜ todo | |
@@ -289,9 +289,9 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - **Done when:** a session on the desktop is driven from the phone the same way as in the CLI.
 
 **M3: subagent children + artifacts**
-- [ ] Child-session tailing + tree UI; spike for temp-dir children
-- [ ] Image extraction → encrypted artifacts; camera upload into prompts; gallery
-- [ ] `readFile` download (owner only, size-capped)
+- [x] Child-session tailing (nested, partial lines, resync on reconnect) + tree UI; spike result in D19
+- [x] Image extraction → encrypted artifacts; camera upload into prompts; gallery
+- [x] `readFile` download (owner only, 20 MB cap); "fetch" link on tool calls with a path
 - **Done when:** a subagent run shows as live children under its parent, and an image from the agent opens on the phone.
 
 **M4: PWA + push**
@@ -328,6 +328,8 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D15 | System messages are mirrored as stubs (role only); compaction drops `systemMessage` | They hold the whole prompt and tool declarations (tens of KB each) and are never shown |
 | D17 | Queue dispatch runs off the host socket's receive loop (`QueueDispatcher.Kick`) | Awaiting it there deadlocks: the prompt's `result` frame arrives on that same loop |
 | D18 | A dispatched prompt that never makes the agent busy releases the queue after 5 s | e.g. an extension command consumed it; otherwise the queue would stall forever |
+| D19 | Spike result: pi-subagents (installed version) writes children to `<parent file without .jsonl>/<runId>/run-N/*.jsonl` unless `sessionDir` (tool param) or `defaultSessionDir` (config) is set, or the parent has no session file. Only the default layout is tailed | Covers the default; the rest would need a pi-subagents hook. Upgrade if teammates set `defaultSessionDir` |
+| D20 | Artifact id = HMAC(DEK, sessionId \| bytes); files are AES-GCM blobs with AAD = id; served with `nosniff`, a sandbox CSP, and as attachments unless a raster image | Per-session dedupe without leaking content hashes; agent-produced HTML/SVG can't run on our origin |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -337,6 +339,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M3 · Subagent children tailed read-only (nested), images both ways as encrypted artifacts, host file fetch, gallery. e2e: image prompt round trip + artifact files not plaintext, file fetch, child tailing + read-only enforcement.
 - 2026-12-14 · M2 · Drive from the web: send/steer/queue (edit, reorder, delete), stop / stop + clear, model + thinking, compact, retention settings + daily job, mirror delete, session titles. e2e covers queue order after edit/reorder/delete, steer, abort+clear, models, retention validation. Found and fixed a dispatch deadlock (D17).
 - 2026-12-14 · M1 · Pairing + host socket + encrypted mirror + SSE + overview/hosts/transcript UI. e2e passes against pi 1.4.0 (pair, live session, entries/deltas/busy, SSE resume, no plaintext in user db, offline on exit). Screenshots checked at 390px. Session titles fall back to cwd (no first-message title yet).
 - 2026-12-14 · M0 · Skeleton: .NET API (sqlite root/user dbs + migrations, AES-GCM crypto, cookie + OIDC auth, dev login, CSRF header), protocol types, SPA shell. Smoke-tested with dev login; real OIDC login still untested (needs client registration).

@@ -1,5 +1,5 @@
 import type { ContentBlock } from '#/lib/dtos';
-import { useArtifactUrl } from './ArtifactContext';
+import { useArtifactUrl } from './SessionBaseContext';
 
 export function blocksOf(content: string | ContentBlock[] | undefined) {
   if (content === undefined) {

@@ -51,3 +51,18 @@ export async function uploadArtifact(base: string, file: File) {
     { method: 'POST', body: form },
   );
 }
+
+export interface ArtifactInfo {
+  id: string;
+  mime: string;
+  size: number;
+  name: string | null;
+  createdAt: string;
+}
+
+export const fetchArtifacts = (base: string) =>
+  api<ArtifactInfo[]>(`${base}/artifacts`);
+
+/** Copies a file from the host into the session's artifacts (owner only). */
+export const fetchHostFile = (base: string, path: string) =>
+  api<ArtifactInfo>(`${base}/files`, { method: 'POST', body: { path } });

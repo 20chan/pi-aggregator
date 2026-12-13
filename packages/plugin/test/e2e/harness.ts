@@ -103,6 +103,28 @@ export class Web {
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
+  async upload(path: string, bytes: Uint8Array, mime: string, name: string) {
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type: mime }), name);
+    const resp = await fetch(`${this.url}${path}`, {
+      method: 'POST',
+      headers: { cookie: this.cookie, 'X-Requested-With': 'agg' },
+      body: form,
+    });
+    if (!resp.ok) {
+      throw new Error(`upload ${path}: ${resp.status} ${await resp.text()}`);
+    }
+    return (await resp.json()) as { id: string };
+  }
+
+  async bytes(path: string) {
+    const resp = await fetch(`${this.url}${path}`, { headers: { cookie: this.cookie } });
+    if (!resp.ok) {
+      throw new Error(`GET ${path}: ${resp.status}`);
+    }
+    return Buffer.from(await resp.arrayBuffer());
+  }
+
   /** Collects SSE events from a path until stopped. */
   sse(path: string) {
     const events: { event: string; data: unknown; id?: string }[] = [];

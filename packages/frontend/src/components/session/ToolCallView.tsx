@@ -1,5 +1,6 @@
 import { cn } from '@pi-aggregator/design';
 import type { ContentBlock, PiMessage, ToolProgress } from '#/lib/dtos';
+import { FileFetch } from './FileFetch';
 import { blocksOf, ImageBlock } from './ImageBlock';
 
 type ToolCall = Extract<ContentBlock, { type: 'toolCall' }>;
@@ -22,6 +23,11 @@ export function toolSummary(args: Record<string, unknown>) {
   }
   const json = JSON.stringify(args ?? {});
   return json === '{}' ? '' : json;
+}
+
+function filePath(args: Record<string, unknown>) {
+  const path = args?.path ?? args?.file_path;
+  return typeof path === 'string' ? path : undefined;
 }
 
 export function ToolCallView({
@@ -66,6 +72,9 @@ export function ToolCallView({
         </span>
       </summary>
       <div className="mt-1 space-y-1">
+        {filePath(call.arguments) && (
+          <FileFetch path={filePath(call.arguments) as string} />
+        )}
         <pre className="p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all">
           {JSON.stringify(call.arguments, null, 2)}
         </pre>

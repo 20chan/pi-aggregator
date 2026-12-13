@@ -9,6 +9,7 @@ import {
 } from '#/lib/api';
 import type { SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
+import { ArtifactsPanel } from './ArtifactsPanel';
 
 /** Model / thinking pickers and session actions, behind a toggle to keep the phone view clean. */
 export function SessionControls({
@@ -123,6 +124,10 @@ export function SessionControls({
             )}
           </div>
           {error && <div className="text-red">{error.message}</div>}
+          <div className="border-t border-muted pt-1">
+            <div className="text-muted mb-1">images &amp; files</div>
+            <ArtifactsPanel connected={Boolean(state?.connected)} />
+          </div>
         </div>
       )}
     </div>

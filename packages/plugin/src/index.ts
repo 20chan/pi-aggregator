@@ -5,6 +5,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { VERSION } from '@earendil-works/pi-coding-agent';
 import type { ServerMessage } from '@pi-aggregator/protocol';
+import { ChildTailer } from './children.ts';
 import {
   type Config,
   configPath,
@@ -22,6 +23,7 @@ const TICK_MS = 1000;
 class Runtime {
   readonly connection: Connection;
   readonly mirror: Mirror;
+  readonly children: ChildTailer | null;
   private interval: NodeJS.Timeout;
   private readonly ctx: ExtensionContext;
 
@@ -31,11 +33,20 @@ class Runtime {
       config,
       piVersion: VERSION,
       daemon: false,
-      onWelcome: () => this.mirror.announce(),
+      onWelcome: () => {
+        this.mirror.announce();
+        this.children?.start();
+      },
       onMessage: (message) => void this.onMessage(message),
       onStatus: (status) => this.showStatus(status),
     });
     this.mirror = new Mirror(pi, ctx, (m) => this.connection.send(m));
+    const sessionFile = ctx.sessionManager.getSessionFile();
+    this.children = sessionFile
+      ? new ChildTailer(sessionFile, this.mirror.sessionId, (m) =>
+          this.connection.send(m),
+        )
+      : null;
     // Safety net for changes no event announces (e.g. terminal input queued during a run).
     this.interval = setInterval(() => this.mirror.tick(), TICK_MS);
     this.interval.unref();
@@ -47,6 +58,7 @@ class Runtime {
 
   stop() {
     clearInterval(this.interval);
+    this.children?.stop();
     this.mirror.ended();
     this.mirror.stop();
     this.connection.stop();
@@ -57,6 +69,8 @@ class Runtime {
     if (message.type === 'known') {
       if (message.sessionId === this.mirror.sessionId) {
         this.mirror.onKnown(message.entryIds);
+      } else {
+        this.children?.onKnown(message.sessionId, message.entryIds);
       }
       return;
     }

@@ -3,9 +3,9 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { sessionQueryOptions } from '#/components/queries';
 import {
-  ArtifactContext,
   Composer,
   QueuePanel,
+  SessionBaseContext,
   SessionControls,
   SessionHeader,
   Transcript,
@@ -30,7 +30,7 @@ function RouteComponent() {
   const base = sessionPath(hostId, sessionId);
 
   return (
-    <ArtifactContext value={(id) => `${base}/artifacts/${id}`}>
+    <SessionBaseContext value={base}>
       <Page className="flex flex-col min-h-[calc(100dvh-var(--header-height))] pb-0">
         <SessionHeader
           summary={summary}
@@ -50,6 +50,6 @@ function RouteComponent() {
           />
         </div>
       </Page>
-    </ArtifactContext>
+    </SessionBaseContext>
   );
 }
