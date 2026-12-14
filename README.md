@@ -20,8 +20,8 @@ phone-friendly web app.
 - **Drive from the web**: send prompts, steer a running turn, queue follow-ups and edit or
   reorder them. Web and terminal share pi's own queue, so both stay in sync. Switch model or
   thinking level, compact, rename (the same name as pi's `/name`), and answer extension dialogs.
-- **Headless sessions**: with the optional host daemon, start new sessions, resume old ones from
-  disk and stop them, with no terminal open.
+- **Headless sessions**: with the optional host daemon, start new sessions and stop them with no
+  terminal open. Prompting a closed session starts pi on it again in the background.
 - **Files and images**: attach images to prompts, see every image a session produced, and fetch
   files from the machine.
 - **Notifications**: install it as an app (PWA) and get push notifications when an agent
@@ -168,18 +168,31 @@ The extension adds one command to pi:
 | `/agg attach` | take over a session the host daemon is running; pi does this by itself at startup |
 | `/agg logout` | forget the host token (also revoke the machine on the hosts page) |
 
-The status bar shows `agg ●` while connected and `agg ○` while the server is unreachable. Pairing is per machine: every pi started there
-afterwards connects by itself.
+The status bar shows `agg ●` while connected and `agg ○` while the server is unreachable.
+Pairing is per machine: every pi started there afterwards connects by itself.
 
 ### Headless sessions (host daemon)
 
-To start, resume and stop sessions from the web (and answer extension dialogs there), keep the
-host daemon running on the machine. It uses the token from `/agg login`, so pair first.
+To start and stop sessions from the web (and answer extension dialogs there), keep the host
+daemon running on the machine. It uses the token from `/agg login`, so pair first.
 
 ```sh
 pnpm --filter pi-aggregator host                 # from the repo clone
 pnpm --filter pi-aggregator host -- --model x/y  # anything after -- goes to every pi it starts
 ```
+
+**One pi per session.** A session runs in one pi process at a time, so the web and the terminal
+never write different continuations into the same session file:
+
+- Prompting a closed session from the web starts pi on it in the background.
+- Opening that session in a terminal (`pi --resume`) takes it over by itself: right away if the
+  background pi is idle, otherwise when its current run ends (stop it on the web to take over
+  sooner). Until then the terminal shows a notice and holds your input.
+- Closing the terminal closes the session; the next web prompt starts it in the background again.
+- Two terminals on one session are not coordinated yet: open it in one terminal at a time.
+
+The daemon starts the first `pi` on `PATH` outside `node_modules`; set `PI_AGG_PI_BIN` to choose
+another.
 
 As a systemd user service (`~/.config/systemd/user/pi-agg.service`):
 

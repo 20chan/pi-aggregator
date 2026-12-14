@@ -376,6 +376,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · docs · README: one pi per session (background start from the web, terminal takeover at startup), daemon pi lookup.
 - 2026-12-14 · M5 · Terminal pi takes over a daemon-run session by itself at startup (no `/agg attach` to type). Not tried in a real TUI, only RPC mode in e2e.
 
 - 2026-12-14 · M5 · `/agg attach`: hand a daemon-run session to a terminal pi (stale copy blocked until then). e2e step added; harness clears PI_AGG_DAEMON/PI_AGG_PLUGIN so tests can run from inside a daemon-run pi.
