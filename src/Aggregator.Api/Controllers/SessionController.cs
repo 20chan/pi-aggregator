@@ -100,11 +100,12 @@ public class SessionController: Controller {
     }
   }
 
-  public record PromptRequest(string text, string[]? artifactIds, [Required] string deliverAs);
+  // force: start pi even though another pi seems to be open in the session's directory (MAYBE_OPEN).
+  public record PromptRequest(string text, string[]? artifactIds, [Required] string deliverAs, bool force = false);
 
   // Same as typing in pi: idle starts a run; while busy "steer" lands after the current turn's tool
   // calls and "followUp" when the agent is done. Either way it goes into pi's own queue, which the
-  // terminal shows too.
+  // terminal shows too. An offline session is started again first (Revive).
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/prompt")]
   public async Task<IActionResult> Prompt(string hostId, string sessionId, [FromBody] PromptRequest req) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
@@ -115,7 +116,10 @@ public class SessionController: Controller {
     if (req.deliverAs is not ("steer" or "followUp")) {
       return BadRequest(new { error = "deliverAs must be steer or followUp" });
     }
-    var live = HostHub.RequireDrivable(host.userId, session.id);
+    var live = await Revive.Live(host, session, HttpContext.User.UserId(), req.force);
+    if (live.readOnly) {
+      throw new HttpError(409, "subagent sessions are read-only");
+    }
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"prompt.{req.deliverAs}");
 
     var content = new JsonArray();

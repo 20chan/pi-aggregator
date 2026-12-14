@@ -1,4 +1,5 @@
 import { cn } from '@pi-aggregator/design';
+import { MAYBE_OPEN } from '@pi-aggregator/protocol';
 import { useMutation } from '@tanstack/react-query';
 import { ImagePlus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -31,6 +32,7 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
  * pi's editor on the web: Enter sends (steers while the agent works), Alt+Enter queues a follow-up,
  * Shift+Enter is a newline. On touch screens Enter is a newline; use the buttons.
  * Prompts go into pi's own queue, so the terminal shows them too and vice versa.
+ * A prompt to an offline session starts pi on it again through the host daemon (server side).
  */
 export function Composer({ base, state, access }: ComposerProps) {
   const [text, setText] = useState(() => takeDraft(base));
@@ -39,9 +41,8 @@ export function Composer({ base, state, access }: ComposerProps) {
 
   const busy = state?.live?.busy ?? false;
   const queue = state?.live?.queue ?? [];
-  const usable = Boolean(
-    state?.connected && !state.readOnly && access !== 'read',
-  );
+  const offline = !state?.connected;
+  const usable = access !== 'read' && !state?.readOnly;
 
   const takeBack = (
     restored: { steering: string[]; followUp: string[] } | null,
@@ -58,11 +59,18 @@ export function Composer({ base, state, access }: ComposerProps) {
   };
 
   const send = useMutation({
-    mutationFn: (deliverAs: DeliverAs) =>
+    mutationFn: ({
+      deliverAs,
+      force = false,
+    }: {
+      deliverAs: DeliverAs;
+      force?: boolean;
+    }) =>
       sendPrompt(base, {
         text,
         artifactIds: attachments.map((a) => a.id),
         deliverAs,
+        force,
       }),
     onSuccess: () => {
       setText('');
@@ -95,15 +103,14 @@ export function Composer({ base, state, access }: ComposerProps) {
   const empty = text.trim() === '' && attachments.length === 0;
   const canSend = usable && !empty && !send.isPending && !upload.isPending;
   const error = send.error ?? upload.error ?? abort.error ?? restore.error;
+  const maybeOpen = send.error?.message.includes(MAYBE_OPEN);
 
   if (!usable) {
     return (
       <div className="text-muted text-sm py-2">
         {access === 'read'
           ? 'You can watch this session; its owner has not allowed you to prompt.'
-          : state?.readOnly
-            ? 'Subagent sessions are read-only.'
-            : 'Not connected — prompts are available while pi runs on the host.'}
+          : 'Subagent sessions are read-only.'}
       </div>
     );
   }
@@ -149,15 +156,19 @@ export function Composer({ base, state, access }: ComposerProps) {
           }
           if (e.altKey) {
             e.preventDefault();
-            canSend && send.mutate('followUp');
+            canSend && send.mutate({ deliverAs: 'followUp' });
           } else if (!e.shiftKey && !isTouch()) {
             e.preventDefault();
-            canSend && send.mutate('steer');
+            canSend && send.mutate({ deliverAs: 'steer' });
           }
         }}
         rows={Math.min(8, Math.max(2, text.split('\n').length))}
         placeholder={
-          busy ? 'Enter: steer · Alt+Enter: follow-up' : 'message pi…'
+          busy
+            ? 'Enter: steer · Alt+Enter: follow-up'
+            : offline
+              ? 'message pi… (pi is not running; sending starts it on the host)'
+              : 'message pi…'
         }
         aria-label="prompt"
         className="w-full bg-transparent border border-muted p-1 resize-none focus:outline-none focus:border-fg"
@@ -203,7 +214,7 @@ export function Composer({ base, state, access }: ComposerProps) {
               title="delivered after the current tool calls (Enter)"
               className={cn(buttonClass, 'font-bold')}
               disabled={!canSend}
-              onClick={() => send.mutate('steer')}
+              onClick={() => send.mutate({ deliverAs: 'steer' })}
             >
               steer
             </button>
@@ -212,7 +223,7 @@ export function Composer({ base, state, access }: ComposerProps) {
               title="delivered when the agent finishes (Alt+Enter)"
               className={buttonClass}
               disabled={!canSend}
-              onClick={() => send.mutate('followUp')}
+              onClick={() => send.mutate({ deliverAs: 'followUp' })}
             >
               follow-up
             </button>
@@ -223,13 +234,23 @@ export function Composer({ base, state, access }: ComposerProps) {
             title="Enter"
             className={cn(buttonClass, 'font-bold')}
             disabled={!canSend}
-            onClick={() => send.mutate('steer')}
+            onClick={() => send.mutate({ deliverAs: 'steer' })}
           >
-            send
+            {send.isPending && offline ? 'starting pi…' : 'send'}
           </button>
         )}
       </div>
       {error && <div className="text-red text-sm">{error.message}</div>}
+      {maybeOpen && (
+        <button
+          type="button"
+          className={dangerButtonClass}
+          disabled={send.isPending}
+          onClick={() => send.mutate({ deliverAs: 'steer', force: true })}
+        >
+          start pi anyway and send
+        </button>
+      )}
     </div>
   );
 }

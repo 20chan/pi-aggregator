@@ -21,7 +21,13 @@ export type DeliverAs = QueuedPrompt['mode'];
 /** Idle: starts a run. Busy: goes into pi's queue, the same one its terminal shows. */
 export const sendPrompt = (
   base: string,
-  body: { text: string; artifactIds: string[]; deliverAs: DeliverAs },
+  body: {
+    text: string;
+    artifactIds: string[];
+    deliverAs: DeliverAs;
+    /** Start pi even if another pi seems open in the session's directory. */
+    force?: boolean;
+  },
 ) => api<{ delivered: string }>(`${base}/prompt`, { method: 'POST', body });
 
 /** With restoreQueue, returns the queued prompts taken back, like Esc in pi's TUI. */

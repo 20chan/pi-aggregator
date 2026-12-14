@@ -1088,6 +1088,41 @@ try {
     await web.req('POST', `${managedBase()}/stop`);
     await waitFor('stopped', async () => !(await get()).connected);
   });
+
+  await step(
+    'a prompt to an offline session starts pi on it again',
+    async () => {
+      // Two at once: they must share one start, not launch two pi on one session file.
+      const before = await piProcessesIn(dirs?.cwd as string, new Set());
+      const [first] = await Promise.all([
+        web.req('POST', `${managedBase()}/prompt`, {
+          text: 'back again',
+          deliverAs: 'steer',
+        }),
+        web.req('POST', `${managedBase()}/prompt`, {
+          text: 'and again',
+          deliverAs: 'followUp',
+        }),
+      ]);
+      assert.ok(first !== undefined);
+      assert.ok((await get()).connected);
+      await waitFor(
+        'replies mirrored',
+        async () => {
+          const t = await managedTexts();
+          return (
+            t.some(([, , x]) => x === 'echo: back again') &&
+            t.some(([, , x]) => x === 'echo: and again')
+          );
+        },
+        60_000,
+      );
+      const after = await piProcessesIn(dirs?.cwd as string, new Set());
+      assert.equal(after.length, before.length + 1, 'exactly one pi started');
+      await web.req('POST', `${managedBase()}/stop`);
+      await waitFor('stopped again', async () => !(await get()).connected);
+    },
+  );
   // Team sharing (M6). The resumed first session is still live.
   const bob = new Web(server.url);
   const firstBase = () => `/api/hosts/${hostId()}/sessions/${firstSession()}`;

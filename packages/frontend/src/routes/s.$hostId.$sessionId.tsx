@@ -10,7 +10,6 @@ import {
   ForkContext,
   PromptDrawer,
   PromptList,
-  ResumeButton,
   SessionBar,
   SessionBaseContext,
   Transcript,
@@ -113,9 +112,6 @@ function RouteComponent() {
                     key={stream.state.uiRequest.id}
                     request={stream.state.uiRequest}
                   />
-                )}
-                {stream.state && !stream.state.connected && (
-                  <ResumeButton summary={summary} />
                 )}
                 <Composer
                   key={base}

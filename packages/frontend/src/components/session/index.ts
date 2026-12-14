@@ -2,7 +2,6 @@ export * from './ArtifactsDrawer';
 export * from './Composer';
 export * from './ForkButton';
 export * from './PromptList';
-export * from './ResumeButton';
 export * from './SessionBar';
 export * from './SessionBaseContext';
 export * from './SessionControls';
