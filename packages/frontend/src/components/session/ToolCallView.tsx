@@ -48,56 +48,65 @@ export function ToolCallView({
       ? 'running'
       : 'pending';
   const output = blocksOf(result?.content);
+  const images = output.filter((b) => b.type === 'image');
   const liveText = (progress?.partialResult as { text?: string } | undefined)
     ?.text;
 
   return (
-    <details className="my-1 border-l-2 border-muted pl-2 text-sm group">
-      <summary className="cursor-pointer select-none list-none flex flex-row gap-2 min-w-0">
-        <span
-          className={cn(
-            'shrink-0',
-            status === 'error' && 'text-red',
-            status === 'running' && 'text-yellow animate-pulse',
-            status === 'done' && 'text-green',
-            status === 'pending' && 'text-muted',
+    <div className="my-1 border-l-2 border-muted pl-2 text-sm">
+      <details className="group">
+        <summary className="cursor-pointer select-none list-none flex flex-row gap-2 min-w-0">
+          <span
+            className={cn(
+              'shrink-0',
+              status === 'error' && 'text-red',
+              status === 'running' && 'text-yellow animate-pulse',
+              status === 'done' && 'text-green',
+              status === 'pending' && 'text-muted',
+            )}
+          >
+            {status === 'error' ? '✗' : status === 'done' ? '✓' : '•'}
+          </span>
+          <span className="font-bold shrink-0">{call.name}</span>
+          <span className="text-muted truncate">
+            {toolSummary(call.arguments)}
+          </span>
+        </summary>
+        <div className="mt-1 space-y-1">
+          {filePath(call.arguments) && (
+            <FileFetch path={filePath(call.arguments) as string} />
           )}
-        >
-          {status === 'error' ? '✗' : status === 'done' ? '✓' : '•'}
-        </span>
-        <span className="font-bold shrink-0">{call.name}</span>
-        <span className="text-muted truncate">
-          {toolSummary(call.arguments)}
-        </span>
-      </summary>
-      <div className="mt-1 space-y-1">
-        {filePath(call.arguments) && (
-          <FileFetch path={filePath(call.arguments) as string} />
-        )}
-        <pre className="p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all">
-          {JSON.stringify(call.arguments, null, 2)}
-        </pre>
-        {output.map((block, i) =>
-          block.type === 'image' ? (
-            <ImageBlock key={`img-${i}`} block={block} />
-          ) : block.type === 'text' ? (
-            <pre
-              key={`text-${i}`}
-              className={cn(
-                'p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all max-h-96 overflow-y-auto',
-                result?.isError && 'text-red',
-              )}
-            >
-              {block.text}
-            </pre>
-          ) : null,
-        )}
-        {!result && liveText && (
-          <pre className="p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all max-h-64 overflow-y-auto text-muted">
-            {liveText}
+          <pre className="p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all">
+            {JSON.stringify(call.arguments, null, 2)}
           </pre>
-        )}
-      </div>
-    </details>
+          {output.map((block, i) =>
+            block.type === 'text' ? (
+              <pre
+                key={`text-${i}`}
+                className={cn(
+                  'p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all max-h-96 overflow-y-auto',
+                  result?.isError && 'text-red',
+                )}
+              >
+                {block.text}
+              </pre>
+            ) : null,
+          )}
+          {!result && liveText && (
+            <pre className="p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all max-h-64 overflow-y-auto text-muted">
+              {liveText}
+            </pre>
+          )}
+        </div>
+      </details>
+      {/* Screenshots and images the agent looked at stay visible while the call is collapsed. */}
+      {images.map((block, i) => (
+        <ImageBlock
+          key={`img-${i}`}
+          alt={`${call.name} output`}
+          block={block as Extract<typeof block, { type: 'image' }>}
+        />
+      ))}
+    </div>
   );
 }

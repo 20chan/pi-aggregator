@@ -434,6 +434,36 @@ try {
     },
   );
 
+  await step(
+    'images from the agent (read tool on a real PNG) are stored as artifacts and served',
+    async () => {
+      const icon = join(REPO, 'packages/frontend/public/icon-512.png');
+      await web.req('POST', `${base()}/prompt`, {
+        text: `read ${icon}`,
+        deliverAs: 'followUp',
+      });
+      const row = await waitFor('tool image', async () =>
+        (await entriesOf()).find(
+          (r) =>
+            r.entry.message?.role === 'toolResult' &&
+            JSON.stringify(r.entry.message.content).includes('"artifactId"'),
+        ),
+      );
+      const image = (
+        (row.entry.message?.content ?? []) as {
+          type: string;
+          artifactId?: string;
+          data?: string;
+        }[]
+      ).find((c) => c.type === 'image');
+      assert.ok(image?.artifactId && !image.data);
+      const served = await web.bytes(`${base()}/artifacts/${image.artifactId}`);
+      const { readFile } = await import('node:fs/promises');
+      assert.deepEqual(served, await readFile(icon));
+      await waitIdle();
+    },
+  );
+
   await step('fetch a file from the host', async () => {
     const { writeFile } = await import('node:fs/promises');
     await writeFile(`${session?.cwd}/notes.txt`, 'hello from the host');

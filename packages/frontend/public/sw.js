@@ -59,7 +59,8 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
-  if (request.mode === 'navigate') {
+  // Opening an image or file link is a navigation too; it must reach the server, not the SPA shell.
+  if (request.mode === 'navigate' && !url.pathname.startsWith('/api/')) {
     event.respondWith(
       networkFirst(new Request('/index.html')).catch(() => Response.error()),
     );

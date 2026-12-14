@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 /**
  * Minimal OpenAI-compatible chat completions stream. Replies "echo: <last user text>" in small
  * chunks with `delayMs` between them, so tests can observe a busy agent.
+ * A prompt "read <path>" makes it call pi's read tool on that path first (image tool output).
  */
 export function startFakeLlm(port: number, delayMs = 100): Promise<Server> {
   const server = createServer(async (req, res) => {
@@ -30,6 +31,42 @@ export function startFakeLlm(port: number, delayMs = 100): Promise<Server> {
     const send = (data: unknown) =>
       res.write(`data: ${JSON.stringify(data)}\n\n`);
     const id = `chatcmpl-${Date.now()}`;
+
+    const readPath = /^read (\S+)$/.exec(text.trim())?.[1];
+    if (readPath && request.messages.at(-1)?.role === 'user') {
+      send({
+        id,
+        object: 'chat.completion.chunk',
+        model: 'echo',
+        choices: [
+          {
+            index: 0,
+            delta: {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: `call_${Date.now()}`,
+                  type: 'function',
+                  function: {
+                    name: 'read',
+                    arguments: JSON.stringify({ path: readPath }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+      send({
+        id,
+        object: 'chat.completion.chunk',
+        model: 'echo',
+        choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+      });
+      res.write('data: [DONE]\n\n');
+      res.end();
+      return;
+    }
     const chunks = reply.match(/.{1,6}/gs) ?? [''];
     for (const piece of chunks) {
       send({
