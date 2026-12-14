@@ -78,7 +78,10 @@ function RouteComponent() {
               <div className="flex-1">
                 <Transcript stream={stream} branch={branch} />
               </div>
-              <div className="sticky bottom-0 bg-bg pb-[env(safe-area-inset-bottom)] z-10">
+              <div
+                data-composer
+                className="sticky bottom-0 bg-bg pb-[env(safe-area-inset-bottom)] z-10"
+              >
                 <div className="flex flex-row items-center gap-3 border-t border-muted/50 pt-0.5">
                   <WorkingBar busy={busy} since={prompts.at(-1)?.startedAt} />
                   <span className="xl:hidden text-sm">

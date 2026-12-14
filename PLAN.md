@@ -364,6 +364,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Pinned prompt: hidden whenever any prompt is visible between header and composer; compact (text-sm, 2 lines, tight padding), number aligned with the text, ▾/▴ to expand with line breaks kept.
 - 2026-12-14 · UI · Pinned prompt: while reading an answer, its prompt stays pinned under the header (zero-height sticky overlay, so pinning/collapsing never shifts the page); long prompts collapse to ~3 lines with "more", tap to expand.
 - 2026-12-14 · UI · Running state made obvious: labelled status badge (working with spinner / needs input / idle / offline / on disk) in the sessions table (new Status column, sorts running first) and session header; "working · m:ss" line above the composer; ● in the tab title while working.
 - 2026-12-14 · M3/M4 · Bug: tapping an image opened a tab with the app's "Not Found" page; the service worker answered every navigation, including `/api/...` artifact links, with the SPA shell. Fixed in `sw.js`; images now open in an in-app viewer (a new window in the installed app has no back button). Agent-produced images (tool results) show under the collapsed tool call. Fake LLM can call pi's `read` tool; e2e 34/34 checks a real PNG round trip. Storage needs no object store (no MinIO/RustFS).

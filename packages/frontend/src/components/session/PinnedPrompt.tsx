@@ -1,11 +1,14 @@
 import { cn } from '@pi-aggregator/design';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Prompt, promptsOf } from '#/lib/branch';
-import type { EntryRow } from '#/lib/dtos';
-import { ContentBlocks } from './ContentBlocks';
+import type { ContentBlock, EntryRow } from '#/lib/dtos';
 import { entryAnchor } from './Transcript';
 
-/** The prompt whose answer is on screen once the prompt itself has scrolled under the header. */
+/**
+ * The prompt whose answer is being read, while no prompt is visible between the header and the
+ * composer (`data-composer`): if one is, the reader can already see where they are.
+ */
 function usePinned(branch: EntryRow[]) {
   const prompts = useMemo(() => promptsOf(branch), [branch]);
   const [pinned, setPinned] = useState<Prompt | null>(null);
@@ -14,20 +17,26 @@ function usePinned(branch: EntryRow[]) {
     let frame = 0;
     const update = () => {
       frame = 0;
-      const headerBottom =
+      const top =
         document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
-      let current: DOMRect | null = null;
-      let prompt: Prompt | null = null;
+      const bottom =
+        document.querySelector('[data-composer]')?.getBoundingClientRect()
+          .top ?? window.innerHeight;
+      let current: Prompt | null = null;
+      let anyVisible = false;
       for (const p of prompts) {
         const rect = document
           .getElementById(entryAnchor(p.entryId))
           ?.getBoundingClientRect();
-        if (rect && rect.top <= headerBottom) {
-          current = rect;
-          prompt = p;
+        if (!rect) {
+          continue;
         }
+        if (rect.top <= top) {
+          current = p;
+        }
+        anyVisible ||= rect.bottom > top + 4 && rect.top < bottom;
       }
-      setPinned(current && current.bottom < headerBottom + 4 ? prompt : null);
+      setPinned(anyVisible ? null : current);
     };
     const schedule = () => {
       frame ||= requestAnimationFrame(update);
@@ -45,12 +54,26 @@ function usePinned(branch: EntryRow[]) {
   return pinned;
 }
 
+function rawText(content: string | ContentBlock[] | undefined) {
+  if (typeof content === 'string') {
+    return content.trim();
+  }
+  const blocks = content ?? [];
+  const text = blocks
+    .flatMap((b) => (b.type === 'text' ? [b.text] : []))
+    .join('\n')
+    .trim();
+  return text || (blocks.some((b) => b.type === 'image') ? '[image]' : '');
+}
+
 // Zero-height sticky wrapper with an absolute child: the pinned copy overlays the transcript, so
-// showing, hiding or collapsing it never moves the content under it.
+// showing, hiding or expanding it never moves the content under it.
 export function PinnedPrompt({ branch }: { branch: EntryRow[] }) {
   const prompt = usePinned(branch);
   const id = prompt?.entryId;
-  const row = id ? branch.find((r) => r.entry.id === id) : undefined;
+  const content = id
+    ? branch.find((r) => r.entry.id === id)?.entry.message?.content
+    : undefined;
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const body = useRef<HTMLDivElement>(null);
@@ -61,43 +84,38 @@ export function PinnedPrompt({ branch }: { branch: EntryRow[] }) {
   useLayoutEffect(() => {
     const el = body.current;
     setOverflows(Boolean(el && el.scrollHeight > el.clientHeight + 1));
-  }, [id, expanded]);
+  }, [id]);
 
-  if (!row?.entry.message) {
+  if (!prompt) {
     return null;
   }
   return (
     <div className="sticky top-(--header-height) z-20 h-0">
-      <div className="absolute inset-x-0 top-0 bg-bg shadow-[0_2px_6px_rgb(0_0_0/0.15)]">
-        <button
-          type="button"
-          className="w-full text-left p-2 bg-fg/10 border-l-2 border-fg cursor-pointer"
-          aria-expanded={expanded}
-          title={expanded ? 'collapse' : 'expand'}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <div
-            ref={body}
-            className={cn(
-              'relative',
-              expanded
-                ? 'max-h-[50dvh] overflow-y-auto'
-                : 'max-h-[4.5rem] overflow-hidden',
-              !expanded &&
-                overflows &&
-                'after:absolute after:inset-x-0 after:bottom-0 after:h-6 after:bg-linear-to-t after:from-[color-mix(in_srgb,var(--color-fg)_10%,var(--color-bg))]',
-            )}
-          >
-            <span className="float-left mr-2 text-sm text-muted">
-              #{prompt?.index}
-            </span>
-            <ContentBlocks content={row.entry.message.content} />
-          </div>
-          {overflows && !expanded && (
-            <div className="text-xs text-muted">▾ more</div>
+      <button
+        type="button"
+        className="absolute inset-x-0 top-0 flex flex-row items-start gap-2 px-2 py-1 text-left text-sm leading-snug cursor-pointer bg-[color-mix(in_srgb,var(--color-fg)_10%,var(--color-bg))] border-l-2 border-fg shadow-[0_2px_6px_rgb(0_0_0/0.15)]"
+        aria-expanded={expanded}
+        title={expanded ? 'collapse' : 'show the whole prompt'}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <span className="shrink-0 text-muted">#{prompt.index}</span>
+        <div
+          ref={body}
+          className={cn(
+            'flex-1 min-w-0 break-words',
+            expanded
+              ? 'whitespace-pre-wrap max-h-[50dvh] overflow-y-auto'
+              : 'line-clamp-2',
           )}
-        </button>
-      </div>
+        >
+          {expanded ? rawText(content) : prompt.text}
+        </div>
+        {(overflows || expanded) && (
+          <span className="shrink-0 text-muted">
+            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </span>
+        )}
+      </button>
     </div>
   );
 }
