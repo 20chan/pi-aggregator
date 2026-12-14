@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Prompt } from '#/lib/branch';
 import type { ContentBlock, EntryRow } from '#/lib/dtos';
-import { entryAnchor } from './Transcript';
+import { entryAnchor, viewTop } from './Transcript';
 
 /**
  * The prompt whose answer is being read, while no prompt is visible between the header and the
@@ -16,8 +16,7 @@ function usePinned(prompts: Prompt[]) {
     let frame = 0;
     const update = () => {
       frame = 0;
-      const top =
-        document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+      const top = viewTop();
       const bottom =
         document.querySelector('[data-composer]')?.getBoundingClientRect()
           .top ?? window.innerHeight;
@@ -95,7 +94,7 @@ export function PinnedPrompt({
     return null;
   }
   return (
-    <div className="sticky top-(--header-height) z-20 h-0">
+    <div className="sticky top-[calc(var(--header-height)+var(--session-bar-height))] z-20 h-0">
       <button
         type="button"
         className="absolute inset-x-0 top-0 flex flex-row items-start gap-2 px-2 py-1 text-left text-sm leading-snug cursor-pointer bg-[color-mix(in_srgb,var(--color-fg)_10%,var(--color-bg))] border-l-2 border-fg shadow-[0_2px_6px_rgb(0_0_0/0.15)]"

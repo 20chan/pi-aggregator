@@ -3,7 +3,7 @@ import { ListOrdered, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Prompt } from '#/lib/branch';
 import { formatDuration } from '#/lib/utils';
-import { entryAnchor } from './Transcript';
+import { entryAnchor, viewTop } from './Transcript';
 
 const clock = (iso: string) => {
   const d = new Date(iso);
@@ -22,8 +22,7 @@ function useCurrentPrompt(
   const picked = useRef<string | null>(null);
   const update = useRef(() => {});
   update.current = () => {
-    const headerBottom =
-      document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    const headerBottom = viewTop();
     const tops = prompts.map((p) => ({
       id: p.entryId,
       top:

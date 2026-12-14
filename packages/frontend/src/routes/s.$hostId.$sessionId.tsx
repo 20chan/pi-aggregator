@@ -10,9 +10,8 @@ import {
   PromptDrawer,
   PromptList,
   ResumeButton,
+  SessionBar,
   SessionBaseContext,
-  SessionControls,
-  SessionHeader,
   Transcript,
   UiDialog,
   useActiveBranch,
@@ -75,15 +74,11 @@ function RouteComponent() {
               </div>
             </aside>
             <div className="flex flex-col min-h-[calc(100dvh-var(--header-height)-var(--layout-padding))] min-w-0">
-              <SessionHeader
+              <SessionBar
                 summary={summary}
                 state={stream.state}
                 open={stream.open}
                 base={base}
-              />
-              <SessionControls
-                base={base}
-                state={stream.state}
                 access={summary.access}
               />
               <div className="flex-1">

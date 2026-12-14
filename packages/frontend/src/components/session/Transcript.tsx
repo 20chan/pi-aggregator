@@ -28,9 +28,15 @@ const scrollToEnd = () =>
 /** Older pages load this far before the reader reaches the top. */
 const LOAD_AHEAD_PX = 1200;
 
+/** Bottom edge of what stays on top of the transcript: the session bar, or else the site header. */
+export const viewTop = () =>
+  (
+    document.querySelector('[data-session-bar]') ??
+    document.querySelector('header')
+  )?.getBoundingClientRect().bottom ?? 0;
+
 function findAnchor() {
-  const header =
-    document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+  const header = viewTop();
   for (const el of document.querySelectorAll<HTMLElement>('[id^="entry-"]')) {
     const rect = el.getBoundingClientRect();
     if (rect.bottom > header) {
@@ -138,7 +144,7 @@ export function Transcript({
           )}
           <div
             id={entryAnchor(row.entry.id)}
-            className="scroll-mt-[calc(var(--header-height)+0.5rem)]"
+            className="scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
           >
             <EntryView
               entry={row.entry}
