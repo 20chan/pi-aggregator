@@ -1,22 +1,7 @@
-import { cn } from '@pi-aggregator/design';
 import type { SessionState, SessionSummary } from '#/lib/dtos';
+import { statusOf } from '#/lib/sessionRows';
 import { sessionLabel } from '#/lib/utils';
-
-export function StatusDot({ state }: { state: SessionState | null }) {
-  const busy = state?.live?.busy;
-  const label = !state?.connected ? 'offline' : busy ? 'working' : 'idle';
-  return (
-    <span
-      title={label}
-      className={cn(
-        'inline-block size-2 rounded-full shrink-0',
-        !state?.connected && 'bg-muted',
-        state?.connected && !busy && 'bg-green',
-        busy && 'bg-yellow animate-pulse',
-      )}
-    />
-  );
-}
+import { StatusBadge } from '../StatusBadge';
 
 export function SessionHeader({
   summary,
@@ -33,8 +18,8 @@ export function SessionHeader({
   return (
     <div className="border-b border-muted pb-1 mb-2">
       <div className="flex flex-row items-center gap-2 min-w-0">
-        <StatusDot state={s} />
         <span className="font-bold truncate">{sessionLabel(s)}</span>
+        <StatusBadge status={statusOf(s)} />
         {!open && (
           <span className="text-muted text-sm shrink-0">(reconnecting)</span>
         )}

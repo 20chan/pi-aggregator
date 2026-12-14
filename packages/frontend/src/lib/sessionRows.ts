@@ -1,5 +1,9 @@
 import type { ResumableSession } from '@pi-aggregator/protocol';
-import type { HostSummary, SessionSummary } from './dtos/index.ts';
+import type {
+  HostSummary,
+  SessionState,
+  SessionSummary,
+} from './dtos/index.ts';
 import { sessionLabel } from './utils/session.ts';
 
 export const STATUSES = [
@@ -28,7 +32,9 @@ export interface SessionRow {
   subRows: SessionRow[];
 }
 
-function statusOf(s: SessionSummary): RowStatus {
+export function statusOf(
+  s: Pick<SessionState, 'connected' | 'live' | 'uiRequest'>,
+): RowStatus {
   if (!s.connected) {
     return 'offline';
   }

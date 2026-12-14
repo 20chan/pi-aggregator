@@ -8,3 +8,4 @@ export * from './SessionHeader';
 export * from './Transcript';
 export * from './UiDialog';
 export * from './useSessionStream';
+export * from './WorkingBar';

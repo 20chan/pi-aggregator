@@ -1,7 +1,7 @@
 import { Page } from '@pi-aggregator/design/layouts';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { sessionQueryOptions } from '#/components/queries';
 import {
   AccessContext,
@@ -17,9 +17,11 @@ import {
   UiDialog,
   useActiveBranch,
   useSessionStream,
+  WorkingBar,
 } from '#/components/session';
 import { sessionPath } from '#/lib/api';
 import { promptsOf } from '#/lib/branch';
+import { sessionLabel } from '#/lib/utils';
 
 export const Route = createFileRoute('/s/$hostId/$sessionId')({
   component: RouteComponent,
@@ -41,6 +43,13 @@ function RouteComponent() {
   const branch = useActiveBranch(stream);
   const prompts = useMemo(() => promptsOf(branch), [branch]);
   const busy = Boolean(stream.state?.live?.busy);
+  const label = sessionLabel(stream.state ?? summary);
+  useEffect(() => {
+    document.title = `${busy ? '● ' : ''}${label} · pi aggregator`;
+    return () => {
+      document.title = 'pi aggregator';
+    };
+  }, [busy, label]);
 
   return (
     <SessionBaseContext value={base}>
@@ -70,8 +79,11 @@ function RouteComponent() {
                 <Transcript stream={stream} branch={branch} />
               </div>
               <div className="sticky bottom-0 bg-bg pb-[env(safe-area-inset-bottom)] z-10">
-                <div className="xl:hidden text-sm border-t border-muted/50 pt-0.5">
-                  <PromptDrawer prompts={prompts} busy={busy} />
+                <div className="flex flex-row items-center gap-3 border-t border-muted/50 pt-0.5">
+                  <WorkingBar busy={busy} since={prompts.at(-1)?.startedAt} />
+                  <span className="xl:hidden text-sm">
+                    <PromptDrawer prompts={prompts} busy={busy} />
+                  </span>
                 </div>
                 {canDrive && stream.state?.uiRequest && (
                   <UiDialog

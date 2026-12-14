@@ -22,26 +22,11 @@ import {
   formatDuration,
   shortPath,
 } from '#/lib/utils';
+import { StatusBadge } from '../StatusBadge';
 
 // Stretches the name link over the whole row, so any cell opens the session.
 const rowLink =
   'after:absolute after:inset-0 text-left cursor-pointer min-w-0 truncate';
-
-function RowDot({ status }: { status: RowStatus }) {
-  return (
-    <span
-      title={status}
-      className={cn(
-        'inline-block size-2 rounded-full shrink-0',
-        status === 'working' && 'bg-yellow animate-pulse',
-        status === 'needs input' && 'bg-yellow',
-        status === 'idle' && 'bg-green',
-        status === 'offline' && 'bg-muted',
-        status === 'on disk' && 'border border-muted',
-      )}
-    />
-  );
-}
 
 function OpenFromDisk({ row }: { row: SessionRow }) {
   const navigate = useNavigate();
@@ -96,7 +81,6 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
       ) : (
         <span className="w-3.5 shrink-0" />
       )}
-      <RowDot status={s.status} />
       {s.file ? (
         <OpenFromDisk row={s} />
       ) : (
@@ -108,14 +92,20 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
           {s.label}
         </Link>
       )}
-      {s.status === 'needs input' && (
-        <span className="text-yellow shrink-0">needs input</span>
-      )}
     </div>
   );
 }
 
 const time = (iso: string | null) => (iso ? new Date(iso).getTime() : -1);
+
+// Sorting by status, descending, puts running sessions first.
+const STATUS_RANK: Record<RowStatus, number> = {
+  'on disk': 0,
+  offline: 1,
+  idle: 2,
+  working: 3,
+  'needs input': 4,
+};
 
 const columns: ColumnDef<SessionRow>[] = [
   {
@@ -123,6 +113,12 @@ const columns: ColumnDef<SessionRow>[] = [
     header: 'Session',
     accessorFn: (r) => r.label.toLowerCase(),
     cell: ({ row }) => <NameCell row={row} />,
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    accessorFn: (r) => STATUS_RANK[r.status],
+    cell: ({ row }) => <StatusBadge status={row.original.status} />,
   },
   {
     id: 'host',
