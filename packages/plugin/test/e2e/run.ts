@@ -12,6 +12,7 @@ import {
   REPO,
   type Rpc,
   serverCli,
+  sleep,
   startPi,
   startServer,
   Web,
@@ -737,6 +738,40 @@ try {
       );
     },
   );
+
+  await step('two pi on one session: closing one keeps it live', async () => {
+    const state = (await pi?.request({ type: 'get_state' })) as {
+      data: { sessionFile: string };
+    };
+    // The second one announces last, so it owns the session on the server.
+    const second = await startPi({
+      ...(dirs as NonNullable<typeof dirs>),
+      extraArgs: ['--session', state.data.sessionFile],
+    });
+    try {
+      await second.request({ type: 'get_state' });
+      await sleep(1500);
+    } finally {
+      second.stop();
+    }
+    await sleep(1500);
+    const s = (await web.req<Summary[]>('GET', '/api/sessions')).find(
+      (x) => x.id === session?.id,
+    );
+    assert.equal(s?.connected, true);
+    // The remaining pi took over: the web can still prompt it.
+    await web.req('POST', `${base()}/prompt`, {
+      text: 'still here',
+      deliverAs: 'followUp',
+    });
+    await waitFor('prompt reached the remaining pi', async () =>
+      (pi?.records ?? []).some(
+        (r) =>
+          r.type === 'message_end' &&
+          JSON.stringify(r).includes('echo: still here'),
+      ),
+    );
+  });
 
   await step('session goes offline when pi exits', async () => {
     pi?.stop();

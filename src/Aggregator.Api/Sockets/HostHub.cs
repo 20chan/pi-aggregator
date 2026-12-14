@@ -60,13 +60,22 @@ public static class HostHub {
   }
 
   // Only the connection that currently owns the session may detach it (a newer one may have taken over).
+  // With two pi on one session (a terminal opened while the daemon ran it), the other one takes over
+  // instead of the session going offline. Its next state report replaces the stale state.
   public static bool Detach(HostConnection connection, string sessionId) {
     connection.sessionIds.TryRemove(sessionId, out _);
     var key = Key(connection.userId, sessionId);
-    if (sessions.TryGetValue(key, out var live) && live.connection == connection) {
-      return sessions.TryRemove(key, out _);
+    if (!sessions.TryGetValue(key, out var live) || live.connection != connection) {
+      return false;
     }
-    return false;
+    var other = connections.Keys.FirstOrDefault(c => c != connection && c.userId == connection.userId && c.sessionIds.ContainsKey(sessionId));
+    if (other != null) {
+      live.connection = other;
+      live.state = new(false, false, null);
+      live.uiRequest = null;
+      return false;
+    }
+    return sessions.TryRemove(new KeyValuePair<string, LiveSession>(key, live));
   }
 
   public static void HoldUiRequest(string userId, string sessionId, JsonElement request) =>

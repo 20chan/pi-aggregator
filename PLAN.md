@@ -375,6 +375,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M1 · Two pi on one session: when the owning connection closes, another connection with the same session takes over (state reset and published) instead of the session going offline. e2e step added.
 - 2026-12-14 · M5 · Daemon started the repo's dev pi 1.10 instead of the installed 1.4 (pnpm PATH) → claude-bridge "prompt-capture" errors on web prompts; now skips node_modules/.bin and logs the pi it uses. Revive: missing session file gives 409, not 500.
 - 2026-12-14 · M5 · Resume button removed; composer always shown; prompting an offline session revives it via the daemon (one start for concurrent prompts, "start pi anyway" on MAYBE_OPEN). e2e step added.
 - 2026-12-14 · docs · README rewritten: what it is, features, how it works, quick start (hosting + connecting machines), login/roles, commands, hosting, config, development.

@@ -55,8 +55,13 @@ public static class HostSocket {
       logger.LogError(e, "host socket {HostId} failed", host.Value.id);
       await socket.CloseAsync(WebSocketCloseStatus.InternalServerError, "server error", CancellationToken.None);
     } finally {
-      foreach (var sessionId in HostHub.Remove(connection)) {
-        await Session.SetStatus(connection.userId, sessionId, Session.OFFLINE);
+      var sessionIds = connection.sessionIds.Keys.ToArray();
+      var offline = HostHub.Remove(connection);
+      foreach (var sessionId in sessionIds) {
+        if (offline.Contains(sessionId)) {
+          await Session.SetStatus(connection.userId, sessionId, Session.OFFLINE);
+        }
+        // Also when another pi took the session over: the web shows its (reset) state.
         await PublishState(connection.userId, sessionId);
       }
       await Host.Touch(host.Value.id);
