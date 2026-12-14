@@ -370,6 +370,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Desktop: the session bar spans the prompt list and the transcript; the prompt list sticks below it.
 - 2026-12-14 · UI · Session bar on mobile: only name, status and ⌄; rename and model move into the unfolded panel (which has rename on every screen size). Desktop bar unchanged.
 - 2026-12-14 · UI · Session header replaced by a sticky one-line bar (name ✎, status, model chip, ⌄ for host/cwd/thinking/compact/stop/files as an overlay panel that never shifts the transcript). Pinned prompt, prompt jumps and scroll anchoring measure from the bar.
 - 2026-12-14 · UI · Lazy session loading (D34): last reply of an 1,800-entry session visible in ~0.15 s instead of 9.7-17 s; older pages on scroll-up without the view jumping; jump to an early prompt in ~0.3 s. e2e 39/39.

@@ -1,3 +1,4 @@
+import { cn } from '@pi-aggregator/design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Pencil, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -100,12 +101,14 @@ export function SessionBar({
   open,
   base,
   access,
+  className,
 }: {
   summary: SessionSummary;
   state: SessionState | null;
   open: boolean;
   base: string;
   access: Access;
+  className?: string;
 }) {
   const s = state ?? summary;
   const waiting = s.live?.waitingUi;
@@ -138,7 +141,10 @@ export function SessionBar({
     <div
       ref={bar}
       data-session-bar
-      className="sticky top-(--header-height) z-30 bg-bg border-b border-muted mb-2"
+      className={cn(
+        'sticky top-(--header-height) z-30 bg-bg border-b border-muted mb-2',
+        className,
+      )}
     >
       <div className="h-(--session-bar-height) flex flex-row items-center gap-2 min-w-0">
         {editing ? (

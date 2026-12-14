@@ -64,9 +64,17 @@ function RouteComponent() {
     <SessionBaseContext value={base}>
       <AccessContext value={summary.access}>
         <ForkContext value={forkable ? hostId : null}>
-          <Page className="pb-0 xl:grid xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-4">
+          <Page className="pb-0 xl:grid xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-x-4 xl:content-start">
+            <SessionBar
+              summary={summary}
+              state={stream.state}
+              open={stream.open}
+              base={base}
+              access={summary.access}
+              className="xl:col-span-2"
+            />
             <aside className="hidden xl:block">
-              <div className="sticky top-(--header-height) max-h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-2">
+              <div className="sticky top-[calc(var(--header-height)+var(--session-bar-height))] max-h-[calc(100dvh-var(--header-height)-var(--session-bar-height))] overflow-y-auto pb-2">
                 <div className="font-bold uppercase text-sm border-b border-muted mb-1">
                   prompts ({prompts.length})
                 </div>
@@ -74,13 +82,6 @@ function RouteComponent() {
               </div>
             </aside>
             <div className="flex flex-col min-h-[calc(100dvh-var(--header-height)-var(--layout-padding))] min-w-0">
-              <SessionBar
-                summary={summary}
-                state={stream.state}
-                open={stream.open}
-                base={base}
-                access={summary.access}
-              />
               <div className="flex-1">
                 <Transcript stream={stream} branch={branch} prompts={prompts} />
               </div>
