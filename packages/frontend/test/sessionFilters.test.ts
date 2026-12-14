@@ -2,8 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   type Filter,
+  facetSummary,
   filterRows,
+  keptOptions,
+  onlyOption,
+  optionCounts,
+  rangeOf,
   type SessionQuery,
+  setRange,
+  toggleOption,
 } from '../src/lib/sessionFilters.ts';
 import type { SessionRow } from '../src/lib/sessionRows.ts';
 
@@ -155,4 +162,52 @@ test('time range and unfinished filters', () => {
     ).length,
     3,
   );
+});
+
+test('facet checkboxes: unchecking from all excludes, back to all clears', () => {
+  const all = ['desktop', 'laptop', 'server'];
+  let f = toggleOption([], 'host', 'laptop', all);
+  assert.deepEqual(f, [
+    { column: 'host', operator: 'none of', value: ['laptop'] },
+  ]);
+  assert.deepEqual([...keptOptions(f, 'host', all)], ['desktop', 'server']);
+  assert.equal(facetSummary(f, 'host'), 'not laptop');
+  f = toggleOption(f, 'host', 'laptop', all);
+  assert.deepEqual(f, []);
+  assert.equal(facetSummary(f, 'host'), null);
+});
+
+test('facet "only" keeps one value; checking more adds to it', () => {
+  const all = ['desktop', 'laptop', 'server'];
+  let f = onlyOption([], 'host', 'desktop');
+  assert.equal(facetSummary(f, 'host'), 'desktop');
+  f = toggleOption(f, 'host', 'server', all);
+  assert.deepEqual(f, [
+    { column: 'host', operator: 'any of', value: ['desktop', 'server'] },
+  ]);
+  assert.equal(facetSummary(f, 'host'), '2 selected');
+  assert.deepEqual(toggleOption(f, 'host', 'laptop', all), []);
+});
+
+test('range facets: min and max as >= and <=, either optional', () => {
+  let f = setRange([], 'prompts', '2', '10');
+  assert.deepEqual(rangeOf(f, 'prompts'), { min: '2', max: '10' });
+  assert.equal(facetSummary(f, 'prompts'), '2–10');
+  assert.deepEqual(ids(filterRows(rows, query(f), NOW)), ['a', 'b', 'c', 'c1']);
+  f = setRange(f, 'prompts', '5', '');
+  assert.equal(facetSummary(f, 'prompts'), '≥ 5');
+  assert.deepEqual(ids(filterRows(rows, query(f), NOW)), ['b']);
+  assert.equal(
+    facetSummary(setRange([], 'duration', '', '30'), 'duration'),
+    '≤ 30 min',
+  );
+  assert.deepEqual(setRange(f, 'prompts', '', ''), []);
+});
+
+test("option counts ignore the facet's own filter, count children too", () => {
+  const q = query([{ column: 'host', operator: 'any of', value: ['laptop'] }]);
+  const hosts = optionCounts(rows, q, 'host', NOW);
+  assert.deepEqual(Object.fromEntries(hosts), { desktop: 3, laptop: 1 });
+  const statuses = optionCounts(rows, q, 'status', NOW);
+  assert.deepEqual(Object.fromEntries(statuses), { 'on disk': 1 });
 });

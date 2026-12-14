@@ -2,6 +2,7 @@ import { Page } from '@pi-aggregator/design/layouts';
 import { useQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import type { SortingState } from '@tanstack/react-table';
+import { useState, useSyncExternalStore } from 'react';
 import {
   hostsQueryOptions,
   resumableQueryOptions,
@@ -9,6 +10,8 @@ import {
 } from '#/components/queries';
 import {
   FilterBar,
+  FilterPanel,
+  FilterSheet,
   NewSessionButton,
   SessionTable,
   useHostEvents,
@@ -17,6 +20,7 @@ import {
   FILTER_COLUMNS,
   type Filter,
   filterRows,
+  optionCounts,
   RANGES,
   type Range,
 } from '#/lib/sessionFilters';
@@ -69,7 +73,29 @@ export const Route = createFileRoute('/')({
   },
 });
 
+const RAIL_KEY = 'agg-filters-rail';
+// Wide enough for the nav, a 15rem filter rail and the table side by side (xl).
+const WIDE = matchMedia('(min-width: 80rem)');
+const subscribeWide = (onChange: () => void) => {
+  WIDE.addEventListener('change', onChange);
+  return () => WIDE.removeEventListener('change', onChange);
+};
+
 function RouteComponent() {
+  const [rail, setRail] = useState(
+    () => localStorage.getItem(RAIL_KEY) !== '0',
+  );
+  const [sheet, setSheet] = useState(false);
+  const wide = useSyncExternalStore(subscribeWide, () => WIDE.matches);
+  const toggleFilters = () => {
+    if (wide) {
+      localStorage.setItem(RAIL_KEY, rail ? '0' : '1');
+      setRail(!rail);
+    } else {
+      setSheet(!sheet);
+    }
+  };
+
   const { data: sessions } = useSuspenseQuery(sessionsQueryOptions);
   const { data: hosts } = useSuspenseQuery(hostsQueryOptions);
   useHostEvents();
@@ -113,20 +139,30 @@ function RouteComponent() {
 
   const count = (list: typeof rows): number =>
     list.reduce((n, r) => n + 1 + count(r.subRows), 0);
+  const setFilters = (filters: Filter[]) =>
+    setSearch({ f: filters.length ? filters : undefined });
+  const panel = (onClose: () => void) => (
+    <FilterPanel
+      filters={query.filters}
+      onChange={setFilters}
+      hosts={[...new Set(hosts.map((h) => h.name))]}
+      counts={{
+        host: optionCounts(rows, query, 'host'),
+        status: optionCounts(rows, query, 'status'),
+      }}
+      onClose={onClose}
+    />
+  );
   return (
     <Page>
       <FilterBar
-        query={{
-          q: search.q ?? '',
-          range: search.range ?? 'all',
-          filters: search.f ?? [],
-        }}
-        hosts={[...new Set(rows.map((r) => r.hostName))]}
+        query={query}
+        filtersOpen={wide ? rail : sheet}
+        onToggleFilters={toggleFilters}
         onChange={(q) =>
           setSearch({
             q: q.q || undefined,
             range: q.range === 'all' ? undefined : q.range,
-            f: q.filters.length ? q.filters : undefined,
           })
         }
       >
@@ -141,18 +177,40 @@ function RouteComponent() {
           ].slice(0, 30)}
         />
       </FilterBar>
-      <SessionTable
-        rows={filtered}
-        sorting={sorting}
-        onSortingChange={(s) =>
-          setSearch({
-            sort: s[0] ? `${s[0].id}.${s[0].desc ? 'desc' : 'asc'}` : undefined,
-          })
+      <div
+        className={
+          rail
+            ? 'xl:grid xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-(--layout-gap) xl:items-start'
+            : ''
         }
-      />
-      <div className="text-sm text-muted mt-1">
-        {count(filtered)} of {count(rows)} sessions
+      >
+        {rail && (
+          <aside className="max-xl:hidden sticky top-[calc(var(--header-height)+var(--layout-padding))] max-h-[calc(100dvh-var(--header-height)-2*var(--layout-padding))] overflow-y-auto">
+            {panel(toggleFilters)}
+          </aside>
+        )}
+        <div className="min-w-0">
+          <SessionTable
+            rows={filtered}
+            sorting={sorting}
+            onSortingChange={(s) =>
+              setSearch({
+                sort: s[0]
+                  ? `${s[0].id}.${s[0].desc ? 'desc' : 'asc'}`
+                  : undefined,
+              })
+            }
+          />
+          <div className="text-sm text-muted mt-1">
+            {count(filtered)} of {count(rows)} sessions
+          </div>
+        </div>
       </div>
+      {sheet && !wide && (
+        <FilterSheet shown={count(filtered)} onClose={() => setSheet(false)}>
+          {panel(() => setSheet(false))}
+        </FilterSheet>
+      )}
     </Page>
   );
 }

@@ -376,6 +376,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Session filters as a Langfuse-style faceted sidebar: one section per column with a summary chip, checkbox values with counts and "only", ranges for numbers/dates, active first, clear all; sticky rail at xl, bottom sheet below. URL filter format unchanged.
 - 2026-12-14 · docs · README: one pi per session (background start from the web, terminal takeover at startup), daemon pi lookup.
 - 2026-12-14 · M5 · Terminal pi takes over a daemon-run session by itself at startup (no `/agg attach` to type). Not tried in a real TUI, only RPC mode in e2e.
 
