@@ -93,7 +93,12 @@ cp .env.example .env      # fill in AGG_MASTER_KEY, AUTH_CLIENT_ID, AUTH_CLIENT_
 docker compose up -d --build
 ```
 
-The server listens on `127.0.0.1:5400`; put TLS in front, e.g. caddy on the host:
+Two services:
+- `web` (`packages/frontend/Dockerfile`): the built SPA on Caddy; forwards `/api` and `/ws`
+  to `backend` so browsers see one origin. The only published port: `127.0.0.1:5400`.
+- `backend` (`src/Aggregator.Api/Dockerfile`): the API, not reachable from outside.
+
+Put TLS in front of `web`, e.g. caddy on the host:
 
 ```
 agg.example.com {
@@ -103,8 +108,8 @@ agg.example.com {
 
 Everything persistent (sqlite dbs, encrypted artifacts, login cookie keys) is in the `data`
 volume. Back it up together with `AGG_MASTER_KEY`; neither is useful without the other.
-`X-Forwarded-*` headers are trusted from the compose network (`AGG_SUBNET`, default
-`10.240.88.0/24`), which is how the host's proxy reaches the container.
+`X-Forwarded-*` headers from your TLS proxy pass through `web` (it trusts private ranges)
+to `backend`, which trusts the compose network (`AGG_SUBNET`, default `10.240.88.0/24`).
 
 Without docker: `pnpm -r build` writes the SPA into `src/Aggregator.Api/wwwroot`, then
 `dotnet publish src/Aggregator.Api -c Release`; set `AGG_TRUSTED_PROXIES` if the proxy isn't on loopback.

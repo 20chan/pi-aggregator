@@ -343,7 +343,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D23 | Plugin package is bundled (rolldown) with `@earendil-works/*` external; installed from a path or npm | The private protocol package must not be a runtime dependency; pi requires its own package to stay external |
 | D24 | No access → 404 (host "doesn't exist"); some access but too little → 403 | Ids don't leak to strangers; teammates get a clear reason |
 | D25 | Shared users read through the owner's DEK on the server; nothing is re-encrypted per viewer | The server already holds every DEK (§5.3 threat model); per-viewer keys would only add copies |
-| D26 | Docker: one image (SPA built in a node stage, served by the API), `/data` volume, compose network pinned to `AGG_SUBNET` and trusted for forwarded headers; ASP.NET data-protection keys persisted in `/data/keys` | The host proxy arrives via the network gateway, whose range docker picks unpredictably; keys in the container's home dir were lost on restart (everyone logged out). The keys sit unencrypted next to the dbs, so the volume must be treated as secret |
+| D26 | Docker: `web` (SPA on Caddy, proxies `/api` + `/ws`) and `backend` (API, `/data` volume, not published). Caddy trusts `X-Forwarded-*` from private ranges; the backend trusts the compose network, pinned to `AGG_SUBNET`. Data-protection keys persisted in `/data/keys` | One origin for cookie/CSRF/SSE; the https scheme must survive host proxy → web → backend, and docker picks bridge ranges unpredictably; keys in the container home dir were lost on restart. The keys sit unencrypted next to the dbs, so treat the volume as secret |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -353,6 +353,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · deploy · Split into `web` (Caddy + SPA) and `backend` images in compose (D26). Checked through Caddy: SPA fallback + cache headers, https redirect URI across two proxy hops, pi WebSocket, live SSE deltas, login + data surviving a backend restart.
 - 2026-12-14 · deploy · Dockerfile + docker-compose.yml + .env.example. Fixed two things only a container exposed: login keys not persisted, forwarded headers untrusted from the docker gateway. Checked in the container: SPA, https redirect URI behind a proxy, host pi mirroring, data and login surviving a restart.
 - 2026-12-14 · M0 · Fixed OIDC callback: `form_post` would have been blocked by the CSRF check, now `query`; failed/expired callbacks give a 400 page instead of 500. Checked against auth.example.com discovery with a placeholder client.
 - 2026-12-14 · M6 · Host sharing (watch / watch + prompt) by email, owner-only actions, activity log with names, stream cut on unshare. e2e 28/28 (second user: hidden until shared, read 403s, drive prompt + audit without content, unshare closes SSE).

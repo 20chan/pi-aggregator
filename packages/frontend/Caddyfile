@@ -1,0 +1,25 @@
+{
+	admin off
+	servers {
+		# Keep X-Forwarded-* from the TLS proxy in front (host or another container) so the
+		# backend builds https:// OIDC redirect URIs.
+		trusted_proxies static private_ranges
+	}
+}
+
+:8080 {
+	@backend path /api/* /ws/*
+	handle @backend {
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		header /sw.js Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

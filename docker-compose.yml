@@ -1,20 +1,30 @@
 services:
-  aggregator:
-    build: .
-    image: pi-aggregator
-    container_name: pi-aggregator
+  web:
+    build:
+      context: .
+      dockerfile: packages/frontend/Dockerfile
+    image: pi-aggregator-web
     restart: unless-stopped
+    depends_on:
+      - backend
     # TLS is required (cookies, web push, PWA): put a reverse proxy in front, e.g. caddy on the host:
     #   agg.example.com { reverse_proxy 127.0.0.1:5400 }
     ports:
       - 127.0.0.1:5400:8080
+
+  backend:
+    build:
+      context: .
+      dockerfile: src/Aggregator.Api/Dockerfile
+    image: pi-aggregator-backend
+    restart: unless-stopped
     environment:
       AGG_MASTER_KEY: ${AGG_MASTER_KEY:?set AGG_MASTER_KEY in .env (openssl rand -base64 32)}
       AUTH_AUTHORITY: ${AUTH_AUTHORITY:-https://auth.example.com}
       AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:?set AUTH_CLIENT_ID in .env}
       AUTH_CLIENT_SECRET: ${AUTH_CLIENT_SECRET:?set AUTH_CLIENT_SECRET in .env}
       AGG_VAPID_SUBJECT: ${AGG_VAPID_SUBJECT:-mailto:admin@localhost}
-      # The host's proxy reaches the container through this network's gateway, not loopback.
+      # Requests arrive from the web container on this network.
       AGG_TRUSTED_PROXIES: ${AGG_SUBNET:-10.240.88.0/24}
     volumes:
       - data:/data
@@ -22,7 +32,7 @@ services:
 networks:
   default:
     ipam:
-      # Pinned so the trusted-proxy range above is known; change both via AGG_SUBNET if it collides.
+      # Pinned so the trusted-proxy range above is known; change via AGG_SUBNET if it collides.
       config:
         - subnet: ${AGG_SUBNET:-10.240.88.0/24}
 
