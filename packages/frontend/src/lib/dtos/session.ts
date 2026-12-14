@@ -25,6 +25,8 @@ export interface SessionState {
 export interface SessionSummary extends SessionState {
   id: string;
   access: Access;
+  /** User prompts ("traces"). */
+  prompts: number;
   hostId: string;
   hostName: string;
   parentSessionId: string | null;

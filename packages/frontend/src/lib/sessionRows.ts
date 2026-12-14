@@ -1,0 +1,98 @@
+import type { ResumableSession } from '@pi-aggregator/protocol';
+import type { HostSummary, SessionSummary } from './dtos/index.ts';
+import { sessionLabel } from './utils/session.ts';
+
+export const STATUSES = [
+  'working',
+  'needs input',
+  'idle',
+  'offline',
+  'on disk',
+] as const;
+export type RowStatus = (typeof STATUSES)[number];
+
+export interface SessionRow {
+  id: string;
+  hostId: string;
+  hostName: string;
+  label: string;
+  cwd: string;
+  status: RowStatus;
+  createdAt: string | null;
+  lastActiveAt: string;
+  durationMs: number | null;
+  prompts: number;
+  /** Mirrored sessions link to their page; disk sessions (`file`) are imported on open. */
+  summary?: SessionSummary;
+  file?: string;
+  subRows: SessionRow[];
+}
+
+function statusOf(s: SessionSummary): RowStatus {
+  if (!s.connected) {
+    return 'offline';
+  }
+  if (s.live?.waitingUi || s.uiRequest) {
+    return 'needs input';
+  }
+  return s.live?.busy ? 'working' : 'idle';
+}
+
+const duration = (from: string | null, to: string) =>
+  from ? Math.max(0, new Date(to).getTime() - new Date(from).getTime()) : null;
+
+/** Mirrored sessions (subagent children nested under their parent) plus unmirrored disk sessions. */
+export function buildRows(
+  hosts: HostSummary[],
+  sessions: SessionSummary[],
+  onDisk: Map<string, ResumableSession[]>,
+): SessionRow[] {
+  const hostNames = new Map(hosts.map((h) => [h.id, h.name]));
+  const rows = new Map<string, SessionRow>();
+  for (const s of sessions) {
+    rows.set(s.id, {
+      id: s.id,
+      hostId: s.hostId,
+      hostName: hostNames.get(s.hostId) ?? s.hostName,
+      label: sessionLabel(s),
+      cwd: s.cwd,
+      status: statusOf(s),
+      createdAt: s.createdAt,
+      lastActiveAt: s.updatedAt,
+      durationMs: duration(s.createdAt, s.updatedAt),
+      prompts: s.prompts,
+      summary: s,
+      subRows: [],
+    });
+  }
+
+  const roots: SessionRow[] = [];
+  for (const row of rows.values()) {
+    const parent = row.summary?.parentSessionId
+      ? rows.get(row.summary.parentSessionId)
+      : undefined;
+    (parent ? parent.subRows : roots).push(row);
+  }
+
+  for (const [hostId, list] of onDisk) {
+    for (const d of list) {
+      if (!rows.has(d.id)) {
+        roots.push({
+          id: d.id,
+          hostId,
+          hostName: hostNames.get(hostId) ?? '',
+          label: d.title ?? d.cwd,
+          cwd: d.cwd,
+          status: 'on disk',
+          createdAt: d.createdAt ?? null,
+          lastActiveAt: d.modifiedAt,
+          durationMs: duration(d.createdAt ?? null, d.modifiedAt),
+          prompts: d.prompts,
+          file: d.file,
+          subRows: [],
+        });
+      }
+    }
+  }
+  return roots;
+}

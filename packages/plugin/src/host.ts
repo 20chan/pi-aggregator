@@ -1,23 +1,19 @@
 #!/usr/bin/env node
-import { open, readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  type ImportedSession,
-  MAX_FRAME_BYTES,
-  type PiEntry,
-  type ResumableSession,
-  type ServerMessage,
-  type SpawnResult,
-  type UiRequest,
-  type UiResponse,
+import type {
+  ResumableSession,
+  ServerMessage,
+  SpawnResult,
+  UiRequest,
+  UiResponse,
 } from '@pi-aggregator/protocol';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
-import { firstUserText } from './mirror.ts';
 import { RpcProcess, type RpcRecord } from './rpc.ts';
-import { sanitizeEntry } from './sanitize.ts';
+import { readSession, type Scan, scanSession } from './sessions.ts';
 
 const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
@@ -26,9 +22,6 @@ headless pi sessions on this machine. Pair first with /agg login inside pi.
 Env: PI_AGG_PI_BIN (default: pi).`;
 
 const DIALOGS = new Set(['select', 'confirm', 'input', 'editor']);
-const MAX_RESUMABLE = 200;
-const SUMMARY_CHUNK = 64 * 1024;
-const SUMMARY_SCAN_BYTES = 1024 * 1024;
 
 interface Managed {
   rpc: RpcProcess;
@@ -43,6 +36,11 @@ const pluginEntry = fileURLToPath(
 
 class HostDaemon {
   private managed = new Set<Managed>();
+  /** Session file scans, reused while the file's mtime and size are unchanged. */
+  private scans = new Map<
+    string,
+    { mtime: number; size: number; scan: Scan | null }
+  >();
   private connection: Connection;
   private readonly piBin: string;
   private readonly piArgs: string[];
@@ -284,14 +282,14 @@ class HostDaemon {
   private async listResumable(): Promise<ResumableSession[]> {
     const running = new Set([...this.managed].map((m) => m.sessionFile));
     const root = join(agentDir(), 'sessions');
-    const files: { file: string; mtime: number }[] = [];
+    const files: { file: string; mtime: number; size: number }[] = [];
     for (const dir of await readdir(root).catch(() => [])) {
       for (const name of await readdir(join(root, dir)).catch(() => [])) {
         const file = join(root, dir, name);
         if (name.endsWith('.jsonl') && !running.has(file)) {
           const info = await stat(file).catch(() => null);
           if (info?.isFile()) {
-            files.push({ file, mtime: info.mtimeMs });
+            files.push({ file, mtime: info.mtimeMs, size: info.size });
           }
         }
       }
@@ -299,12 +297,20 @@ class HostDaemon {
     files.sort((a, b) => b.mtime - a.mtime);
 
     const result: ResumableSession[] = [];
-    for (const { file, mtime } of files.slice(0, MAX_RESUMABLE)) {
-      const summary = await readSummary(file);
-      if (summary) {
+    for (const { file, mtime, size } of files) {
+      let cached = this.scans.get(file);
+      if (cached?.mtime !== mtime || cached.size !== size) {
+        cached = {
+          mtime,
+          size,
+          scan: await scanSession(file).catch(() => null),
+        };
+        this.scans.set(file, cached);
+      }
+      if (cached.scan) {
         result.push({
           file,
-          ...summary,
+          ...cached.scan,
           modifiedAt: new Date(mtime).toISOString(),
         });
       }
@@ -320,89 +326,6 @@ class HostDaemon {
       throw new Error('not a pi session file');
     }
     return path;
-  }
-}
-
-/** Header, plus the first user message, which comes after the (large) system message. */
-async function readSummary(file: string) {
-  const handle = await open(file, 'r');
-  try {
-    let text = '';
-    let header: { id: string; cwd: string } | null = null;
-    for (let offset = 0; offset < SUMMARY_SCAN_BYTES; offset += SUMMARY_CHUNK) {
-      const buffer = Buffer.alloc(SUMMARY_CHUNK);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
-      text += buffer.subarray(0, bytesRead).toString('utf8');
-      const lines = text.split('\n');
-      text = bytesRead < SUMMARY_CHUNK ? '' : (lines.pop() ?? '');
-      for (const line of lines) {
-        const record = parseLine(line);
-        if (!header) {
-          if (record?.type !== 'session' || typeof record.id !== 'string') {
-            return null;
-          }
-          header = { id: record.id, cwd: String(record.cwd ?? '') };
-          continue;
-        }
-        const title =
-          record?.type === 'message'
-            ? firstUserText(record.message)
-            : undefined;
-        if (title) {
-          return { ...header, title };
-        }
-      }
-      if (bytesRead < SUMMARY_CHUNK) {
-        break;
-      }
-    }
-    return header;
-  } finally {
-    await handle.close();
-  }
-}
-
-async function readSession(file: string): Promise<ImportedSession> {
-  const lines = (await readFile(file, 'utf8')).split('\n');
-  const header = parseLine(lines[0] ?? '');
-  if (header?.type !== 'session' || typeof header.id !== 'string') {
-    throw new Error('not a pi session file');
-  }
-  const session: ImportedSession['session'] = {
-    id: header.id,
-    cwd: String(header.cwd ?? ''),
-  };
-  const entries: PiEntry[] = [];
-  for (const line of lines.slice(1)) {
-    const record = parseLine(line) as PiEntry | null;
-    if (!record || typeof record.id !== 'string') {
-      continue;
-    }
-    if (record.type === 'model_change') {
-      session.model = `${record.provider}/${record.modelId}`;
-    } else if (record.type === 'thinking_level_change') {
-      session.thinking = String(record.thinkingLevel);
-    } else if (record.type === 'session_info') {
-      session.name = (record.name as string | undefined) || undefined;
-    }
-    session.title ??=
-      record.type === 'message' ? firstUserText(record.message) : undefined;
-    entries.push(sanitizeEntry(record));
-  }
-  // pi's leaf after loading a file is its last entry.
-  session.leafId = entries.at(-1)?.id ?? null;
-  const result = { session, entries };
-  if (JSON.stringify(result).length > MAX_FRAME_BYTES - 64 * 1024) {
-    throw new Error('session is too large to import; resume it instead');
-  }
-  return result;
-}
-
-function parseLine(line: string): Record<string, unknown> | null {
-  try {
-    return line.trim() ? JSON.parse(line) : null;
-  } catch {
-    return null;
   }
 }
 

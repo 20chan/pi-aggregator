@@ -14,9 +14,7 @@ export function ResumeButton({ summary }: { summary: SessionSummary }) {
         (s) => s.id === summary.id,
       )?.file;
       if (!file) {
-        throw new Error(
-          'session file not found on the host (only the 200 most recent are listed)',
-        );
+        throw new Error('session file not found on the host');
       }
       await spawnSession(summary.hostId, {
         cwd: summary.cwd,

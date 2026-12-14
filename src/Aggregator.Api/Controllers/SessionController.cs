@@ -12,17 +12,16 @@ namespace Aggregator.Controllers;
 [Authorize]
 [Route("api")]
 public class SessionController: Controller {
-  const int LIST_LIMIT = 300;
-
   [HttpGet("sessions")]
   public async Task<IActionResult> List() {
     var hosts = await Host.ListVisible(HttpContext.User.UserId());
     var result = new JsonArray();
     foreach (var group in hosts.GroupBy(h => h.host.userId)) {
       var byId = group.ToDictionary(h => h.host.id);
-      foreach (var session in await Session.List(group.Key, byId.Keys.ToArray(), LIST_LIMIT)) {
+      var prompts = await Session.PromptCounts(group.Key);
+      foreach (var session in await Session.List(group.Key, byId.Keys.ToArray())) {
         var (host, level) = byId[session.hostId];
-        result.Add(Summary(host, session, level));
+        result.Add(Summary(host, session, level, prompts.GetValueOrDefault(session.id)));
       }
     }
     return Content(result.ToJsonString(), "application/json");
@@ -35,7 +34,8 @@ public class SessionController: Controller {
     if (session == null || session.Value.hostId != host.id) {
       return NotFound(new { error = "session not found" });
     }
-    return Content(Summary(host, session.Value, level).ToJsonString(), "application/json");
+    var prompts = await Session.PromptCounts(host.userId, session.Value.id);
+    return Content(Summary(host, session.Value, level, prompts.GetValueOrDefault(session.Value.id)).ToJsonString(), "application/json");
   }
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/entries")]
@@ -368,9 +368,10 @@ public class SessionController: Controller {
     return (host, session.Value);
   }
 
-  static JsonObject Summary(Host host, Session session, string access) {
+  static JsonObject Summary(Host host, Session session, string access, int prompts) {
     var summary = HostHub.StateJson(HostHub.Get(host.userId, session.id), session);
     summary["access"] = access;
+    summary["prompts"] = prompts;
     summary["id"] = session.id;
     summary["hostId"] = host.id;
     summary["hostName"] = host.name;

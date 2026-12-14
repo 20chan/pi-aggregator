@@ -202,7 +202,7 @@ public static class HostSocket {
       Str("name"),
       Str("title"),
       Str("cwd") ?? "",
-      DateTime.UtcNow,
+      info.TryGetProperty("createdAt", out var c) && c.TryGetDateTime(out var created) ? created.ToUniversalTime() : DateTime.UtcNow,
       DateTime.UtcNow
     );
   }

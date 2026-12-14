@@ -46,15 +46,18 @@ public record struct Session(
     );
   }
 
+  // createdAt: the earliest known value wins (rows from before pi reported its header time get corrected).
+  // updatedAt is last activity: only new entries (Touch) or an explicit value move it, not reconnects.
   public static async Task Upsert(string userId, Session session, DateTime? updatedAt = null) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
     command.CommandText = $@"INSERT INTO session ({COLUMNS})
-      VALUES ($id, $hostId, $parentSessionId, $runId, $status, $model, $thinking, $leafId, $enc, $now, $updatedAt)
+      VALUES ($id, $hostId, $parentSessionId, $runId, $status, $model, $thinking, $leafId, $enc, $createdAt, COALESCE($updatedAt, $now))
       ON CONFLICT (id) DO UPDATE SET
         hostId = excluded.hostId, parentSessionId = excluded.parentSessionId, runId = excluded.runId,
         status = excluded.status, model = excluded.model, thinking = excluded.thinking,
-        leafId = excluded.leafId, enc = excluded.enc, updatedAt = excluded.updatedAt";
+        leafId = excluded.leafId, enc = excluded.enc,
+        createdAt = MIN(createdAt, excluded.createdAt), updatedAt = COALESCE($updatedAt, updatedAt)";
     command.Parameters.AddWithValue("$id", session.id);
     command.Parameters.AddWithValue("$hostId", session.hostId);
     command.Parameters.AddWithValue("$parentSessionId", (object?)session.parentSessionId ?? DBNull.Value);
@@ -65,7 +68,8 @@ public record struct Session(
     command.Parameters.AddWithValue("$leafId", (object?)session.leafId ?? DBNull.Value);
     command.Parameters.AddWithValue("$enc", Crypto.SealJson(userId, $"session:{session.id}", new Secret(session.name, session.cwd, session.title)));
     command.Parameters.AddWithValue("$now", Database.Now());
-    command.Parameters.AddWithValue("$updatedAt", updatedAt.HasValue ? Database.Time(updatedAt.Value) : Database.Now());
+    command.Parameters.AddWithValue("$createdAt", Database.Time(session.createdAt));
+    command.Parameters.AddWithValue("$updatedAt", updatedAt.HasValue ? Database.Time(updatedAt.Value) : DBNull.Value);
     await command.ExecuteNonQueryAsync();
   }
 
@@ -79,22 +83,35 @@ public record struct Session(
     return reader.Read() ? Read(userId, reader) : null;
   }
 
-  public static async Task<Session[]> List(string userId, string[] hostIds, int limit) {
+  public static async Task<Session[]> List(string userId, string[] hostIds) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
     var names = hostIds.Select((_, i) => $"$h{i}").ToArray();
-    command.CommandText = $"SELECT {COLUMNS} FROM session WHERE hostId IN ({string.Join(", ", names)}) ORDER BY updatedAt DESC LIMIT $limit";
+    command.CommandText = $"SELECT {COLUMNS} FROM session WHERE hostId IN ({string.Join(", ", names)}) ORDER BY updatedAt DESC";
     for (var i = 0; i < hostIds.Length; i++) {
       command.Parameters.AddWithValue(names[i], hostIds[i]);
     }
-    command.Parameters.AddWithValue("$limit", limit);
-
     using var reader = await command.ExecuteReaderAsync();
     var result = new List<Session>();
     while (reader.Read()) {
       result.Add(Read(userId, reader));
     }
     return result.ToArray();
+  }
+
+  // User prompts per session (the "traces" column); role is plaintext metadata, so no decryption.
+  public static async Task<Dictionary<string, int>> PromptCounts(string userId, string? sessionId = null) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT sessionId, COUNT(*) FROM entry WHERE role = 'user' AND ($sessionId IS NULL OR sessionId = $sessionId) GROUP BY sessionId";
+    command.Parameters.AddWithValue("$sessionId", (object?)sessionId ?? DBNull.Value);
+
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new Dictionary<string, int>();
+    while (reader.Read()) {
+      result[reader.GetString(0)] = reader.GetInt32(1);
+    }
+    return result;
   }
 
   public static async Task SetStatus(string userId, string id, string status) {

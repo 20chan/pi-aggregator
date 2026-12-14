@@ -20,6 +20,8 @@ export interface SessionInfo {
   /** pi session id (session header id). */
   id: string;
   cwd: string;
+  /** Session header timestamp (ISO). */
+  createdAt?: string;
   name?: string;
   /** First user message, truncated: a list label when the session has no name. */
   title?: string;
@@ -164,7 +166,12 @@ export interface ResumableSession {
   cwd: string;
   /** First user message, truncated. */
   title?: string;
+  /** Session header timestamp (ISO). */
+  createdAt?: string;
+  /** File mtime: the last time pi wrote to the session. */
   modifiedAt: string;
+  /** User prompts in the file ("traces"). */
+  prompts: number;
 }
 
 /** A closed session read from disk, to mirror without starting pi. */

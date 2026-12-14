@@ -157,6 +157,7 @@ export class ChildTailer {
         file.info = {
           id: record.id,
           cwd: record.cwd ?? '',
+          createdAt: record.timestamp,
           parentSessionId:
             (record.parentSession && this.parentOf(record.parentSession)) ??
             this.parentId,

@@ -35,6 +35,15 @@ export async function waitFor<T>(
 
 /** Aggregator.Api on a temp db with dev login. Build it first (dotnet build). */
 export async function startServer(port: number) {
+  // A leftover server from a crashed run would otherwise answer the readiness check below.
+  if (
+    await fetch(`http://127.0.0.1:${port}/api/me`).then(
+      () => true,
+      () => false,
+    )
+  ) {
+    throw new Error(`port ${port} is already in use (leftover test server?)`);
+  }
   const dbDir = await mkdtemp(join(tmpdir(), 'agg-e2e-db-'));
   const proc = spawn(
     'dotnet',

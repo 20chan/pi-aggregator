@@ -59,6 +59,7 @@ export class Mirror {
     return {
       id: sm.getSessionId(),
       cwd: sm.getCwd(),
+      createdAt: sm.getHeader()?.timestamp,
       name: this.pi.getSessionName(),
       title: this.findTitle(),
       model: this.modelId(),

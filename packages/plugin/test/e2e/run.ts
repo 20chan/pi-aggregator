@@ -316,10 +316,26 @@ try {
     await web.req('POST', `${base()}/model`, { model: 'fake/echo' });
   });
 
-  await step('session title comes from the first prompt', async () => {
-    const s = await web.req<Summary & { title: string }>('GET', base());
-    assert.equal(s.title, 'hello there');
-  });
+  let firstCreatedAt = '';
+  await step(
+    'session summary: title, header creation time, prompt count',
+    async () => {
+      const s = await web.req<
+        Summary & { title: string; createdAt: string; prompts: number }
+      >('GET', base());
+      assert.equal(s.title, 'hello there');
+      assert.equal(s.prompts, (await userTexts()).length);
+      const state = (await pi?.request({ type: 'get_state' })) as {
+        data: { sessionFile: string };
+      };
+      const { readFile } = await import('node:fs/promises');
+      const header = JSON.parse(
+        (await readFile(state.data.sessionFile, 'utf8')).split('\n')[0],
+      );
+      assert.equal(new Date(s.createdAt).toISOString(), header.timestamp);
+      firstCreatedAt = header.timestamp;
+    },
+  );
 
   await step('retention validates input', async () => {
     await assert.rejects(
@@ -649,10 +665,18 @@ try {
     'closed sessions on disk: listed with titles, imported without starting pi',
     async () => {
       const list = await web.req<
-        { file: string; id: string; title?: string }[]
+        {
+          file: string;
+          id: string;
+          title?: string;
+          createdAt?: string;
+          prompts?: number;
+        }[]
       >('GET', `/api/hosts/${hostId()}/resumable`);
       const old = list.find((s) => s.id === firstSession());
       assert.equal(old?.title, 'hello there');
+      assert.equal(old?.createdAt, firstCreatedAt);
+      assert.ok((old?.prompts ?? 0) >= 5, `prompts on disk: ${old?.prompts}`);
       await assert.rejects(
         web.req('POST', `/api/hosts/${hostId()}/import`, {
           sessionFile: '/etc/passwd',
