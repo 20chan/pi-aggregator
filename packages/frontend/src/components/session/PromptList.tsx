@@ -14,7 +14,10 @@ const clock = (iso: string) => {
  * The prompt being read: the last one whose start passed just under the header. At the end of the
  * page later prompts can't scroll that far up, so there the picked (or last visible) prompt wins.
  */
-function useCurrentPrompt(prompts: Prompt[]) {
+function useCurrentPrompt(
+  prompts: Prompt[],
+  load?: (entryId: string) => Promise<void>,
+) {
   const [current, setCurrent] = useState<string | null>(null);
   const picked = useRef<string | null>(null);
   const update = useRef(() => {});
@@ -63,11 +66,17 @@ function useCurrentPrompt(prompts: Prompt[]) {
     };
   }, [prompts]);
 
-  const pick = (entryId: string) => {
+  const pick = async (entryId: string) => {
     picked.current = entryId;
-    document
-      .getElementById(entryAnchor(entryId))
-      ?.scrollIntoView({ block: 'start' });
+    const element = () => document.getElementById(entryAnchor(entryId));
+    if (!element()) {
+      await load?.(entryId);
+      // The loaded page renders over the next frames.
+      for (let i = 0; i < 120 && !element(); i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+    }
+    element()?.scrollIntoView({ block: 'start' });
     update.current();
   };
   return [current, pick] as const;
@@ -78,10 +87,12 @@ export interface PromptListProps {
   /** The last prompt's run is still going. */
   busy: boolean;
   onPick?: () => void;
+  /** Loads an earlier prompt that isn't on the page yet. */
+  load?: (entryId: string) => Promise<void>;
 }
 
-export function PromptList({ prompts, busy, onPick }: PromptListProps) {
-  const [current, pick] = useCurrentPrompt(prompts);
+export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
+  const [current, pick] = useCurrentPrompt(prompts, load);
 
   if (prompts.length === 0) {
     return <div className="text-muted text-sm">No prompts yet.</div>;
@@ -112,12 +123,14 @@ export function PromptList({ prompts, busy, onPick }: PromptListProps) {
                 {running ? (
                   <span className="text-yellow">running…</span>
                 ) : (
-                  <span>
-                    {formatDuration(
-                      new Date(p.endedAt).getTime() -
-                        new Date(p.startedAt).getTime(),
-                    )}
-                  </span>
+                  p.endedAt && (
+                    <span>
+                      {formatDuration(
+                        new Date(p.endedAt).getTime() -
+                          new Date(p.startedAt).getTime(),
+                      )}
+                    </span>
+                  )
                 )}
               </div>
               <div className="line-clamp-2 break-words">

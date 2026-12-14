@@ -25,17 +25,31 @@ public record struct Entry(long seq, string json) {
     return seq == null ? null : (long)seq;
   }
 
-  public static async Task<Entry[]> List(string userId, string sessionId, long afterSeq) {
+  public static Task<Entry[]> List(string userId, string sessionId, long afterSeq) =>
+    List(userId, sessionId, afterSeq, null, null, false, null);
+
+  // Entries with after < seq < before, oldest first. With a limit, the newest `limit` of them (the
+  // web loads a session from its end), or with `first` the oldest. role: only messages with that
+  // role (the prompt index).
+  public static async Task<Entry[]> List(string userId, string sessionId, long after, long? before, int? limit, bool first, string? role) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
-    command.CommandText = "SELECT seq, entryId, enc FROM entry WHERE sessionId = $sessionId AND seq > $after ORDER BY seq";
+    command.CommandText = $@"SELECT seq, entryId, enc FROM entry
+      WHERE sessionId = $sessionId AND seq > $after AND ($before IS NULL OR seq < $before) AND ($role IS NULL OR role = $role)
+      ORDER BY seq {(limit.HasValue ? first ? "LIMIT $limit" : "DESC LIMIT $limit" : "")}";
     command.Parameters.AddWithValue("$sessionId", sessionId);
-    command.Parameters.AddWithValue("$after", afterSeq);
+    command.Parameters.AddWithValue("$after", after);
+    command.Parameters.AddWithValue("$before", (object?)before ?? DBNull.Value);
+    command.Parameters.AddWithValue("$role", (object?)role ?? DBNull.Value);
+    command.Parameters.AddWithValue("$limit", limit ?? 0);
 
     using var reader = await command.ExecuteReaderAsync();
     var result = new List<Entry>();
     while (reader.Read()) {
       result.Add(new(reader.GetInt64(0), Crypto.OpenText(userId, Aad(sessionId, reader.GetString(1)), (byte[])reader[2])));
+    }
+    if (limit.HasValue && !first) {
+      result.Reverse();
     }
     return result.ToArray();
   }

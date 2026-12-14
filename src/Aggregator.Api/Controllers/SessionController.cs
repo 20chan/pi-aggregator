@@ -39,9 +39,16 @@ public class SessionController: Controller {
   }
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/entries")]
-  public async Task<IActionResult> Entries(string hostId, string sessionId, [FromQuery] long after = 0) {
+  public async Task<IActionResult> Entries(
+    string hostId, string sessionId,
+    [FromQuery] long after = 0, [FromQuery] long? before = null, [FromQuery] int? limit = null,
+    [FromQuery] bool first = false, [FromQuery] string? role = null
+  ) {
+    if (limit is < 1 or > 1000) {
+      return BadRequest(new { error = "limit must be 1-1000" });
+    }
     var (host, session) = await Resolve(hostId, sessionId);
-    var entries = await Entry.List(host.userId, session.id, after);
+    var entries = await Entry.List(host.userId, session.id, after, before, limit, first, role);
     return Content(EntriesJson(entries), "application/json");
   }
 

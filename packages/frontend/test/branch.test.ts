@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeBranch, promptsOf } from '../src/lib/branch.ts';
+import {
+  activeBranch,
+  allPrompts,
+  gapBefore,
+  promptsOf,
+} from '../src/lib/branch.ts';
 import type { EntryRow } from '../src/lib/dtos/session.ts';
 
 const rows = (...specs: [string, string | null, number][]) =>
@@ -34,9 +39,25 @@ test('without a known leaf, the newest chain', () => {
   assert.deepEqual(ids(activeBranch(entries, 'missing')), ['a', 'b']);
 });
 
-test('missing parents cut the chain instead of failing', () => {
+test('a missing parent at the top ends the chain', () => {
   const entries = rows(['b', 'a', 2], ['c', 'b', 3]);
   assert.deepEqual(ids(activeBranch(entries, 'c')), ['b', 'c']);
+});
+
+test('a gap in the middle is stepped over and reported', () => {
+  // e3 and e4 aren't loaded: a jump to an earlier prompt loaded e1..e2, the tail e5..e6.
+  const entries = rows(
+    ['e1', null, 1],
+    ['e2', 'e1', 2],
+    ['e5', 'e4', 5],
+    ['e6', 'e5', 6],
+  );
+  const branch = activeBranch(entries, 'e6');
+  assert.deepEqual(ids(branch), ['e1', 'e2', 'e5', 'e6']);
+  assert.deepEqual(
+    branch.map((_, i) => gapBefore(branch, i)),
+    [false, false, true, false],
+  );
 });
 
 test('empty', () => {
@@ -76,6 +97,50 @@ test('prompts: text, numbering and the end of each run', () => {
     [
       [1, 'u1', 'fix the bug', at(1), at(9)],
       [2, 'u2', '[image]', at(20), at(20)],
+    ],
+  );
+});
+
+test('all prompts: older ones from the index, then the loaded branch, numbered across both', () => {
+  const user = (id: string, seq: number, text: string): EntryRow => ({
+    seq,
+    entry: {
+      type: 'message',
+      id,
+      parentId: null,
+      timestamp: `t${seq}`,
+      message: { role: 'user', content: text },
+    },
+  });
+  const loaded = [
+    user('c', 30, 'third'),
+    {
+      seq: 31,
+      entry: {
+        type: 'message',
+        id: 'r',
+        parentId: 'c',
+        timestamp: 't31',
+        message: { role: 'assistant', content: [] },
+      },
+    } as EntryRow,
+  ];
+  const index = [
+    user('b', 20, 'second'),
+    user('a', 10, 'first'),
+    user('c', 30, 'third'),
+  ];
+  assert.deepEqual(
+    allPrompts(loaded, index, 30).map((p) => [
+      p.index,
+      p.entryId,
+      p.text,
+      p.endedAt,
+    ]),
+    [
+      [1, 'a', 'first', null],
+      [2, 'b', 'second', null],
+      [3, 'c', 'third', 't31'],
     ],
   );
 });

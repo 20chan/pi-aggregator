@@ -1,7 +1,7 @@
 import { cn } from '@pi-aggregator/design';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type Prompt, promptsOf } from '#/lib/branch';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Prompt } from '#/lib/branch';
 import type { ContentBlock, EntryRow } from '#/lib/dtos';
 import { entryAnchor } from './Transcript';
 
@@ -9,8 +9,7 @@ import { entryAnchor } from './Transcript';
  * The prompt whose answer is being read, while no prompt is visible between the header and the
  * composer (`data-composer`): if one is, the reader can already see where they are.
  */
-function usePinned(branch: EntryRow[]) {
-  const prompts = useMemo(() => promptsOf(branch), [branch]);
+function usePinned(prompts: Prompt[]) {
   const [pinned, setPinned] = useState<Prompt | null>(null);
 
   useEffect(() => {
@@ -68,8 +67,14 @@ function rawText(content: string | ContentBlock[] | undefined) {
 
 // Zero-height sticky wrapper with an absolute child: the pinned copy overlays the transcript, so
 // showing, hiding or expanding it never moves the content under it.
-export function PinnedPrompt({ branch }: { branch: EntryRow[] }) {
-  const prompt = usePinned(branch);
+export function PinnedPrompt({
+  branch,
+  prompts,
+}: {
+  branch: EntryRow[];
+  prompts: Prompt[];
+}) {
+  const prompt = usePinned(prompts);
   const id = prompt?.entryId;
   const content = id
     ? branch.find((r) => r.entry.id === id)?.entry.message?.content

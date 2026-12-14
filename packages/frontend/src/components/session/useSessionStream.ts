@@ -7,12 +7,24 @@ import type {
   ToolProgress,
 } from '#/lib/dtos';
 
+/** Rendering markdown is what's slow (about 5 ms per long entry), so only a page at a time. */
+const TAIL = 30;
+const PAGE = 40;
+
 /**
- * Live state of one transcript, fed by the session SSE stream. Mutable on purpose: the initial
- * backlog can be thousands of events, so changes are batched to one render per animation frame.
+ * Live state of one transcript, fed by the session SSE stream. Mutable on purpose: changes are
+ * batched to one render per animation frame. Loads from the end: the newest entries first, older
+ * pages when the reader scrolls up (`loadOlder`) or jumps to an earlier prompt (`loadFrom`).
  */
 export class SessionStream {
   entries = new Map<string, EntryRow>();
+  /** Every user prompt of the session, loaded or not: the prompt list covers the whole session. */
+  prompts = new Map<string, EntryRow>();
+  /** Lowest seq loaded; older entries are fetched on demand. */
+  oldestSeq = Number.POSITIVE_INFINITY;
+  hasOlder = true;
+  loadingOlder = false;
+  readonly base: string;
   state: SessionState | null = null;
   streaming: PiMessage | null = null;
   /** Running tool calls by toolCallId (cleared when their result entry arrives). */
@@ -23,6 +35,87 @@ export class SessionStream {
 
   private listeners = new Set<() => void>();
   private frame = 0;
+
+  constructor(base: string) {
+    this.base = base;
+  }
+
+  private add(rows: EntryRow[]) {
+    for (const row of rows) {
+      this.onEntry(row);
+    }
+  }
+
+  async loadTail() {
+    const rows = await api<EntryRow[]>(`${this.base}/entries?limit=${TAIL}`);
+    this.add(rows);
+    this.hasOlder = rows.length === TAIL;
+    this.changed();
+  }
+
+  async loadPrompts() {
+    for (const row of await api<EntryRow[]>(`${this.base}/entries?role=user`)) {
+      this.prompts.set(row.entry.id, row);
+    }
+    this.changed();
+  }
+
+  async loadOlder() {
+    // Before the newest page is in, there is nothing to load "older" than.
+    if (
+      !this.hasOlder ||
+      this.loadingOlder ||
+      this.oldestSeq === Number.POSITIVE_INFINITY
+    ) {
+      return;
+    }
+    this.loadingOlder = true;
+    this.changed();
+    try {
+      const rows = await api<EntryRow[]>(
+        `${this.base}/entries?before=${this.oldestSeq}&limit=${PAGE}`,
+      );
+      this.add(rows);
+      this.hasOlder = rows.length === PAGE;
+    } finally {
+      this.loadingOlder = false;
+      this.changed();
+    }
+  }
+
+  /** A page starting at `seq`, for a jump to an earlier prompt; what's in between stays a gap. */
+  async loadFrom(seq: number) {
+    this.add(
+      await api<EntryRow[]>(
+        `${this.base}/entries?after=${seq - 1}&limit=${PAGE}&first=true`,
+      ),
+    );
+    this.changed();
+  }
+
+  private gaps = new Set<string>();
+
+  /**
+   * One page of a gap between loaded entries: from its upper end (`fromStart`, the reader is above
+   * it, scrolling down) or from its lower end (the reader is below it).
+   */
+  async loadGap(after: number, before: number, fromStart: boolean) {
+    const key = `${after}:${before}`;
+    if (this.gaps.has(key)) {
+      return;
+    }
+    this.gaps.add(key);
+    try {
+      this.add(
+        await api<EntryRow[]>(
+          `${this.base}/entries?after=${after}&before=${before}&limit=${PAGE}${fromStart ? '&first=true' : ''}`,
+        ),
+      );
+    } finally {
+      this.gaps.delete(key);
+      this.changed();
+    }
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -47,6 +140,10 @@ export class SessionStream {
   onEntry(row: EntryRow) {
     this.entries.set(row.entry.id, row);
     this.lastSeq = Math.max(this.lastSeq, row.seq);
+    this.oldestSeq = Math.min(this.oldestSeq, row.seq);
+    if (row.entry.message?.role === 'user') {
+      this.prompts.set(row.entry.id, row);
+    }
     const message = row.entry.message;
     if (message?.role === 'toolResult' && message.toolCallId) {
       this.tools.delete(message.toolCallId);
@@ -75,8 +172,10 @@ export class SessionStream {
 }
 
 export function useSessionStream(hostId: string, sessionId: string) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one stream per session
-  const stream = useMemo(() => new SessionStream(), [hostId, sessionId]);
+  const stream = useMemo(
+    () => new SessionStream(sessionPath(hostId, sessionId)),
+    [hostId, sessionId],
+  );
 
   useEffect(() => {
     let source: EventSource | null = null;
@@ -114,15 +213,13 @@ export function useSessionStream(hostId: string, sessionId: string) {
         }
       };
     };
-    // Backlog over plain GET first: the service worker caches it, so the transcript reads offline.
-    void api<EntryRow[]>(`${sessionPath(hostId, sessionId)}/entries`)
-      .then((rows) => {
-        for (const row of rows) {
-          stream.onEntry(row);
-        }
-      })
+    // The newest page over plain GET first (the service worker caches it, so it reads offline),
+    // then the live stream from there; the prompt index loads alongside.
+    void stream
+      .loadTail()
       .catch(() => {})
       .finally(connect);
+    void stream.loadPrompts().catch(() => {});
 
     return () => {
       closed = true;

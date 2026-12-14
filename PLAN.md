@@ -360,6 +360,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D31 | Session names live in pi (`setName` → `pi.setSessionName`, same as `/name`); the web only names offline sessions on the server, and hands that name to pi when the session next connects unless pi already has one | One name for terminal and web, like the queue (D29); pi stays the source of truth |
 | D32 | No remote fonts in the repo; the default is the system monospace stack. A deployment's own fonts and colors go in a gitignored `theme/custom.css`, mounted into `web` by compose and linked last in `index.html` | The previous font came from a personal CDN; self-hosters shouldn't load anyone's fonts by default |
 | D33 | Follow-ups live in a plugin-held queue (terminal Alt+Enter is taken over via `input` → `handled`); steering stays in pi | Users must edit/reorder/remove queued prompts from the web; pi's extension API can't touch its own queue. Cost: pi's dequeue key doesn't see them (`/agg dequeue` does) |
+| D34 | The session view loads from the end: newest 30 entries, older pages of 40 when the reader nears the top, a window around a prompt picked from the list (gaps fill from the reader's side); a prompt index (`entries?role=user`) keeps the prompt list complete. Scroll position is kept by manual anchoring (`overflow-anchor: none`); markdown is memoized | Rendering markdown, not fetching, was the cost: an 1,800-entry session (8 MB) took 9.7-17 s to show its last reply, now ~0.15 s. Safari has no scroll anchoring, and Chrome's would double-correct |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -369,6 +370,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Lazy session loading (D34): last reply of an 1,800-entry session visible in ~0.15 s instead of 9.7-17 s; older pages on scroll-up without the view jumping; jump to an early prompt in ~0.3 s. e2e 39/39.
 - 2026-12-14 · M4 · Notifications: every push now shows a notification (a skipped one made Android show Chrome's generic "updated in the background" under the Chrome icon); monochrome status-bar badge; "done" titled with the session and the start of the last reply. Service-worker push handling checked in Chrome via CDP. Still not verified on a real phone.
 - 2026-12-14 · queue · Follow-up queue manageable from the web (edit, reorder, send now, remove, take back), for terminal sessions too: the plugin holds follow-ups and shows them in the TUI (D33). Stop restores the queue everywhere. e2e 38/38 (sources and bundle).
 - 2026-12-14 · deploy · Personal font CDN removed from the whole history (rebased M0). Fonts/colors now come from a local `theme/custom.css` mounted by compose (D32).

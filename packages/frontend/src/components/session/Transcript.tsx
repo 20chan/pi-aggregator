@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { activeBranch } from '#/lib/branch';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { activeBranch, gapBefore, type Prompt } from '#/lib/branch';
 import type { EntryRow, PiMessage } from '#/lib/dtos';
 import { EntryView, MessageView } from './EntryView';
+import { GapLoader } from './GapLoader';
 import { PinnedPrompt } from './PinnedPrompt';
 import type { SessionStream } from './useSessionStream';
 
@@ -24,12 +25,29 @@ export function useActiveBranch(stream: SessionStream) {
 const scrollToEnd = () =>
   window.scrollTo({ top: document.documentElement.scrollHeight });
 
+/** Older pages load this far before the reader reaches the top. */
+const LOAD_AHEAD_PX = 1200;
+
+function findAnchor() {
+  const header =
+    document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+  for (const el of document.querySelectorAll<HTMLElement>('[id^="entry-"]')) {
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom > header) {
+      return { id: el.id, top: rect.top };
+    }
+  }
+  return null;
+}
+
 export function Transcript({
   stream,
   branch,
+  prompts,
 }: {
   stream: SessionStream;
   branch: EntryRow[];
+  prompts: Prompt[];
 }) {
   const results = useMemo(() => {
     const map = new Map<string, PiMessage>();
@@ -43,7 +61,10 @@ export function Transcript({
   }, [branch]);
 
   const root = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const sticky = useRef(true);
+  // The entry at the top of the view and where it was: kept in place when messages load above it.
+  const anchor = useRef<{ id: string; top: number } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new session starts pinned to the end
   useEffect(() => {
     sticky.current = true;
@@ -53,6 +74,7 @@ export function Transcript({
       const el = document.documentElement;
       sticky.current =
         el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_PX;
+      anchor.current = findAnchor();
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     // Images and highlighted code grow the page after the render that added them.
@@ -60,34 +82,71 @@ export function Transcript({
     if (root.current) {
       observer.observe(root.current);
     }
+    const nearTop = new IntersectionObserver(
+      ([e]) => e?.isIntersecting && void stream.loadOlder(),
+      { rootMargin: `${LOAD_AHEAD_PX}px 0px 0px 0px` },
+    );
+    if (top.current) {
+      nearTop.observe(top.current);
+    }
     return () => {
       window.removeEventListener('scroll', onScroll);
       observer.disconnect();
+      nearTop.disconnect();
     };
-  }, []);
+  }, [stream]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on every change
   useLayoutEffect(() => {
     if (sticky.current) {
       scrollToEnd();
+    } else if (anchor.current) {
+      const moved = document
+        .getElementById(anchor.current.id)
+        ?.getBoundingClientRect().top;
+      if (moved !== undefined) {
+        window.scrollBy(0, moved - anchor.current.top);
+      }
+    }
+    anchor.current = findAnchor();
+    // A short page leaves the top in view without a scroll event to trigger the observer.
+    const topEdge =
+      top.current?.getBoundingClientRect().bottom ?? Number.NEGATIVE_INFINITY;
+    if (stream.hasOlder && !stream.loadingOlder && topEdge > -LOAD_AHEAD_PX) {
+      void stream.loadOlder();
     }
   }, [stream.version]);
 
   return (
     <div ref={root} className="min-w-0">
-      <PinnedPrompt branch={branch} />
+      <PinnedPrompt branch={branch} prompts={prompts} />
+      <div ref={top} className="text-muted text-sm text-center">
+        {stream.loadingOlder ? 'loading earlier messages…' : null}
+      </div>
       {branch.length === 0 && !stream.streaming && (
         <div className="text-muted py-4">
           {stream.open ? 'No messages yet.' : 'Connecting…'}
         </div>
       )}
-      {branch.map((row) => (
-        <div
-          key={row.entry.id}
-          id={entryAnchor(row.entry.id)}
-          className="scroll-mt-[calc(var(--header-height)+0.5rem)]"
-        >
-          <EntryView entry={row.entry} results={results} tools={stream.tools} />
-        </div>
+      {branch.map((row, i) => (
+        <Fragment key={row.entry.id}>
+          {gapBefore(branch, i) && (
+            <GapLoader
+              stream={stream}
+              after={branch[i - 1].seq}
+              before={row.seq}
+            />
+          )}
+          <div
+            id={entryAnchor(row.entry.id)}
+            className="scroll-mt-[calc(var(--header-height)+0.5rem)]"
+          >
+            <EntryView
+              entry={row.entry}
+              results={results}
+              tools={stream.tools}
+            />
+          </div>
+        </Fragment>
       ))}
       {stream.streaming && (
         <div className="opacity-80">

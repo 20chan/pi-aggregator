@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -12,7 +13,8 @@ const markdownClass = [
   '[&_table]:my-1.5 [&_table]:block [&_table]:overflow-x-auto [&_th]:border [&_td]:border [&_th]:border-muted [&_td]:border-muted [&_th]:px-1 [&_td]:px-1',
 ].join(' ');
 
-export function Markdown({ text }: { text: string }) {
+// Memoized: the transcript re-renders on every streamed update, and parsing is the expensive part.
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className={markdownClass}>
       <ReactMarkdown
@@ -29,4 +31,4 @@ export function Markdown({ text }: { text: string }) {
       </ReactMarkdown>
     </div>
   );
-}
+});

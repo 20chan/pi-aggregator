@@ -20,7 +20,7 @@ import {
   WorkingBar,
 } from '#/components/session';
 import { sessionPath } from '#/lib/api';
-import { promptsOf } from '#/lib/branch';
+import { allPrompts } from '#/lib/branch';
 import { sessionLabel } from '#/lib/utils';
 
 export const Route = createFileRoute('/s/$hostId/$sessionId')({
@@ -41,7 +41,17 @@ function RouteComponent() {
   const canDrive = summary.access !== 'read';
   const forkable = canDrive && stream.state?.daemon && stream.state.connected;
   const branch = useActiveBranch(stream);
-  const prompts = useMemo(() => promptsOf(branch), [branch]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the stream mutates; version marks changes
+  const prompts = useMemo(
+    () => allPrompts(branch, stream.prompts.values(), stream.oldestSeq),
+    [branch, stream.version],
+  );
+  const loadPrompt = async (entryId: string) => {
+    const row = stream.prompts.get(entryId);
+    if (row) {
+      await stream.loadFrom(row.seq);
+    }
+  };
   const busy = Boolean(stream.state?.live?.busy);
   const label = sessionLabel(stream.state ?? summary);
   useEffect(() => {
@@ -61,7 +71,7 @@ function RouteComponent() {
                 <div className="font-bold uppercase text-sm border-b border-muted mb-1">
                   prompts ({prompts.length})
                 </div>
-                <PromptList prompts={prompts} busy={busy} />
+                <PromptList prompts={prompts} busy={busy} load={loadPrompt} />
               </div>
             </aside>
             <div className="flex flex-col min-h-[calc(100dvh-var(--header-height)-var(--layout-padding))] min-w-0">
@@ -77,7 +87,7 @@ function RouteComponent() {
                 access={summary.access}
               />
               <div className="flex-1">
-                <Transcript stream={stream} branch={branch} />
+                <Transcript stream={stream} branch={branch} prompts={prompts} />
               </div>
               <div
                 data-composer
@@ -86,7 +96,11 @@ function RouteComponent() {
                 <div className="flex flex-row items-center gap-3 border-t border-muted/50 pt-0.5">
                   <WorkingBar busy={busy} since={prompts.at(-1)?.startedAt} />
                   <span className="xl:hidden text-sm">
-                    <PromptDrawer prompts={prompts} busy={busy} />
+                    <PromptDrawer
+                      prompts={prompts}
+                      busy={busy}
+                      load={loadPrompt}
+                    />
                   </span>
                 </div>
                 {canDrive && stream.state?.uiRequest && (

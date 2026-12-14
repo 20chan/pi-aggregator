@@ -9,6 +9,11 @@ body,
   min-height: 100%;
 }
 
+html {
+  /* The session view keeps the reading position itself when older messages load above. */
+  overflow-anchor: none;
+}
+
 body {
   margin: 0;
   overscroll-behavior-y: none;

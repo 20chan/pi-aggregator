@@ -164,6 +164,34 @@ try {
     sse.stop();
   });
 
+  await step(
+    'entries page from the end, from a start, and as a prompt index',
+    async () => {
+      const all = await entriesOf();
+      const page = (q: string) =>
+        web.req<EntryRow[]>(
+          'GET',
+          `/api/hosts/${session?.hostId}/sessions/${session?.id}/entries?${q}`,
+        );
+      const seqs = (rows: EntryRow[]) => rows.map((r) => r.seq);
+      assert.deepEqual(seqs(await page('limit=2')), seqs(all.slice(-2)));
+      assert.deepEqual(
+        seqs(await page(`before=${all.at(-1)?.seq}&limit=2`)),
+        seqs(all.slice(-3, -1)),
+      );
+      assert.deepEqual(
+        seqs(await page(`after=${all[0].seq}&limit=2&first=true`)),
+        seqs(all.slice(1, 3)),
+      );
+      const prompts = await page('role=user');
+      assert.ok(
+        prompts.length > 0 &&
+          prompts.every((r) => r.entry.message?.role === 'user'),
+      );
+      await assert.rejects(page('limit=0'), /400/);
+    },
+  );
+
   await step('transcripts are encrypted at rest', async () => {
     const { execFileSync } = await import('node:child_process');
     const { readdirSync } = await import('node:fs');
