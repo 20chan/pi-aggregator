@@ -4,8 +4,8 @@
 > the work itself. Record new decisions in §9. If code and this doc disagree, fix one of them.
 
 Access every pi agent you and your teammates run (any machine, TUI or headless,
-including pi-subagents children) from one mobile-friendly web app behind an
-OIDC login. The agent stays on its own machine; a pi extension connects **out** to the aggregator.
+including pi-subagents children) from one mobile-friendly web app behind a
+login (OAuth/OIDC or username and password). The agent stays on its own machine; a pi extension connects **out** to the aggregator.
 
 Prior art: PiRC (pirc.dev; E2E relay, single user) and Xpropel/Pi-Remote (extension +
 relay). Neither supports team accounts or OIDC.
@@ -372,6 +372,8 @@ Open: none.
 ## 10. Progress log
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
+
+- 2026-12-14 · docs · README rewritten: what it is, features, how it works, quick start (hosting + connecting machines), login/roles, commands, hosting, config, development.
 
 - 2026-12-14 · auth · Roles (admin/member), `/settings/admin`: members (role, set password, disable), add member, server-wide retention; `OAUTH_ROLE_CLAIM`; failure-only login throttle; migration Roles (oldest user → admin, retention → kv). e2e step added.
 - 2026-12-14 · auth · Env renamed: `ENABLE_AUTH_PASSWORD`, `ENABLE_AUTH_OAUTH`, `OAUTH_CLIENT_ID/SECRET`; admin account from `AUTH_USERNAME`/`AUTH_PASSWORD`.

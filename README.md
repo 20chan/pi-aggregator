@@ -1,9 +1,37 @@
 # pi-aggregator
 
-One web app (phone-friendly) for every [pi](https://pi.dev) agent you and your teammates run,
-on any machine. A pi extension connects out to the aggregator server; you log in with OIDC.
+One web app for every [pi](https://pi.dev) coding agent you and your team run, on any machine.
+Watch sessions live, prompt them, start new ones and get notified when they finish, from a
+desktop browser or your phone.
 
-Design, milestones and code style: [PLAN.md](PLAN.md).
+pi runs in a terminal, on whichever machine has the code. With a few machines and a few
+terminals each, keeping track of what every agent is doing (and answering it) means walking
+between screens. pi-aggregator puts them all in one place: a small pi extension on each machine
+connects out to a server you host, and that server gives you and your teammates a
+phone-friendly web app.
+
+## What it does
+
+- **All sessions in one list**: every pi on every connected machine, with its live state
+  (working, idle, offline, or only on disk), host, directory and
+  [pi-subagents](https://github.com/nicobailon/pi-subagents) children nested under their parent. Search and filter.
+- **Live transcripts**: messages, tool calls, images and markdown stream in as pi writes them.
+  Jump between prompts from the prompt list.
+- **Drive from the web**: send prompts, steer a running turn, queue follow-ups and edit or
+  reorder them. Web and terminal share pi's own queue, so both stay in sync. Switch model or
+  thinking level, compact, rename (the same name as pi's `/name`), and answer extension dialogs.
+- **Headless sessions**: with the optional host daemon, start new sessions, resume old ones from
+  disk and stop them, with no terminal open.
+- **Files and images**: attach images to prompts, see every image a session produced, and fetch
+  files from the machine.
+- **Notifications**: install it as an app (PWA) and get push notifications when an agent
+  finishes, needs input or fails.
+- **Teams**: share a machine with teammates to watch, or to watch and prompt. Prompts from others
+  land in the owner's audit log.
+- **Accounts**: username and password and/or OAuth (OIDC) login, admin and member roles, and an
+  admin page for members and retention.
+- **Private by default**: transcripts are encrypted at rest with a key per user, kept forever
+  unless an admin sets a retention period.
 
 ## Preview
 
@@ -31,79 +59,126 @@ Design, milestones and code style: [PLAN.md](PLAN.md).
 
 <img src="docs/images/hosts-desktop.png" alt="Connected machines on desktop" width="600">
 
-## Run (development)
+## How it works
 
-Requirements: `mise install` (dotnet 10, node 26, pnpm 12).
-
-```sh
-pnpm install
-
-# server on :5400
-cd src/Aggregator.Api
-export AGG_MASTER_KEY=$(openssl rand -base64 32)   # keep it! it decrypts every transcript
-export ENABLE_AUTH_PASSWORD=1 AUTH_USERNAME=admin AUTH_PASSWORD=...   # see "Login"; or AGG_DEV_LOGIN=1
-dotnet run
-
-# web on :3400 (proxies /api and /ws to :5400)
-cd packages/frontend && pnpm dev
+```
+ machine A: pi (terminal) + extension ──────┐
+ machine B: pi-agg host daemon → pi, pi, …──┤  outbound WebSocket, host token
+                                             ▼
+                               aggregator server (.NET, SQLite, encrypted)
+                                             ▲
+              browser / phone (PWA) ─────────┘  HTTPS + live updates, login cookie
 ```
 
-## Login
+- The **extension** (`packages/plugin`) loads into every pi on a machine. It connects *out* to
+  the server, so machines need no open ports and can sit behind NAT. It mirrors each session's
+  transcript to the server and carries prompts and commands back into pi.
+- A machine is **paired** once: `/agg login <server url>` in pi asks for a one-time code from the
+  web's hosts page and stores a long-lived host token in `~/.pi/agent/aggregator.json`.
+- The **server** (`src/Aggregator.Api`) keeps one SQLite database per user. Transcripts and
+  files are encrypted (AES-GCM) with that user's key, which is wrapped by `AGG_MASTER_KEY`.
+- The **web app** (`packages/frontend`) reads over REST and receives live updates over
+  server-sent events.
+- The **host daemon** (`pi-agg host`) is optional: a background process on a machine that
+  starts and stops headless pi sessions when asked from the web.
 
-Turn on one or both; the login page shows what is enabled.
+The agent, your code and your model keys stay on your machines. Only the session transcripts,
+and the files you fetch, go to the server.
 
-- **Username and password** (`ENABLE_AUTH_PASSWORD=1`). `AUTH_USERNAME` and `AUTH_PASSWORD`
-  give the admin account, created or updated at every start (its password changes only there).
-  There is no sign-up: admins add members (username and a first password) and reset passwords
-  on the admin page. Users change their own password in settings. From the server's shell:
+## Quick start
 
-  ```sh
-  dotnet run --project src/Aggregator.Api -- user set-password alice          # development
-  docker compose exec backend dotnet Aggregator.Api.dll user set-password alice   # compose
-  ```
+You need a server with Docker and a domain with TLS, plus pi ≥ 1.4 and Node ≥ 22 on each
+machine that runs agents.
 
-- **OAuth / OIDC** (`ENABLE_AUTH_OAUTH=1`) with `AUTH_AUTHORITY` (the issuer URL),
-  `OAUTH_CLIENT_ID` and `OAUTH_CLIENT_SECRET`: a confidential client with redirect URI `<origin>/api/auth/callback`
-  (`http://localhost:3400/api/auth/callback` for dev). When OAuth is the only method, the app goes
-  straight to the provider. With `OAUTH_ROLE_CLAIM` (e.g. `roles` or `groups`), the role is
-  read from that claim at every login: `admin` in it makes an admin, anything else a member.
-
-Share a machine with a teammate by their email (OIDC) or username (password).
-
-### Roles and the admin page
-
-Users are `admin` or `member`. Admins get **settings → admin**: the member list (role, set
-password, disable/enable), adding password members, and the server-wide transcript retention.
-Who is admin: the `AUTH_USERNAME` account; with `OAUTH_ROLE_CLAIM`, whoever the claim says;
-otherwise admins assign roles there. If there is no admin at all, the next user to log in becomes
-one. Disabling keeps the account's data, but logs them out, cuts their live streams and
-disconnects their machines. Admins can't demote or disable themselves.
-
-## Connect a machine
-
-On each machine that runs pi (needs pi ≥ 1.4 and Node ≥ 22):
+**1. Run the server**
 
 ```sh
-git clone <this repo> ~/pi-aggregator && cd ~/pi-aggregator
+git clone https://github.com/20chan/pi-aggregator && cd pi-aggregator
+cp .env.example .env
+# in .env: AGG_MASTER_KEY=$(openssl rand -base64 32), and AUTH_PASSWORD for the admin account
+docker compose up -d --build
+```
+
+It listens on `127.0.0.1:5400`. Put your TLS proxy in front, e.g. Caddy:
+
+```
+agg.example.com {
+  reverse_proxy 127.0.0.1:5400
+}
+```
+
+Open `https://agg.example.com` and log in as `admin` (from `AUTH_USERNAME`). Back up
+`AGG_MASTER_KEY`: without it, no stored transcript can be read.
+
+**2. Connect a machine**
+
+```sh
+git clone https://github.com/20chan/pi-aggregator ~/pi-aggregator && cd ~/pi-aggregator
 pnpm install && pnpm --filter pi-aggregator build
 pi install ~/pi-aggregator/packages/plugin
 ```
 
-Then in pi: `/agg login https://agg.example.com` and enter the code from the web's hosts page.
-Every pi you start on that machine now shows up in the web app.
+In pi, run `/agg login https://agg.example.com` and enter the code from the web's **hosts →
+connect a machine**. Every pi you start on that machine now shows up in the web app.
 
-### Headless sessions (optional)
+**3. Optional**
 
-To start, resume and stop sessions from the web (and answer extension dialogs there), keep
-the host daemon running on the machine, from the repo clone:
+- Run the [host daemon](#headless-sessions-host-daemon) to start sessions from the web.
+- On your phone, open the site, add it to the home screen, and turn on notifications in
+  settings.
+- Add teammates on **settings → admin**, or turn on OAuth login (below).
+
+## Login and accounts
+
+Turn on one or both methods; the login page shows what is enabled.
+
+- **Username and password** (`ENABLE_AUTH_PASSWORD=1`). `AUTH_USERNAME` and `AUTH_PASSWORD`
+  give the admin account, created or updated at every start (its password changes only there).
+  There is no sign-up: admins add members (username and a first password) and reset passwords
+  on the admin page, and users change their own password in settings. From the server's shell:
+
+  ```sh
+  docker compose exec backend dotnet Aggregator.Api.dll user set-password alice
+  ```
+
+- **OAuth / OIDC** (`ENABLE_AUTH_OAUTH=1`) with `AUTH_AUTHORITY` (the issuer URL),
+  `OAUTH_CLIENT_ID` and `OAUTH_CLIENT_SECRET`: a confidential client at your provider with
+  redirect URI `https://<your host>/api/auth/callback`. When OAuth is the only method, the app
+  goes straight to the provider. With `OAUTH_ROLE_CLAIM` (e.g. `roles` or `groups`), the role
+  is read from that claim at every login: `admin` in it makes an admin, anything else a member.
+
+**Roles.** Users are `admin` or `member`. Admins get **settings → admin**: the member list
+(role, set password, disable or enable), adding password members, and the server-wide transcript
+retention. The admin is the `AUTH_USERNAME` account, whoever `OAUTH_ROLE_CLAIM` says, or whoever
+an admin promotes; with no admin at all, the next user to log in becomes one. Disabling keeps
+the account's data but logs them out, cuts their live views and disconnects their machines.
+
+**Sharing.** On the hosts page, share a machine with a teammate by email (OAuth) or username
+(password), to watch only or to watch and prompt.
+
+## Connecting machines
+
+The extension adds one command to pi:
+
+| Command | |
+|---|---|
+| `/agg login [url]` | pair this machine (asks for the one-time code) |
+| `/agg status` | which server, and whether it is connected |
+| `/agg dequeue` | move the queued follow-ups back into the editor |
+| `/agg logout` | forget the host token (also revoke the machine on the hosts page) |
+
+The status bar shows `agg ●` while connected and `agg ○` while the server is unreachable. Pairing is per machine: every pi started there
+afterwards connects by itself.
+
+### Headless sessions (host daemon)
+
+To start, resume and stop sessions from the web (and answer extension dialogs there), keep the
+host daemon running on the machine. It uses the token from `/agg login`, so pair first.
 
 ```sh
-pnpm --filter pi-aggregator host                 # runs packages/plugin/src/host.ts via tsx
-pnpm --filter pi-aggregator host -- --model x/y  # anything after -- is passed to every pi it starts
+pnpm --filter pi-aggregator host                 # from the repo clone
+pnpm --filter pi-aggregator host -- --model x/y  # anything after -- goes to every pi it starts
 ```
-
-It uses the host token from `/agg login`, so pair the machine first. Without the repo
-(e.g. from the npm package), `pi-agg host` / `node dist/host.js host` does the same.
 
 As a systemd user service (`~/.config/systemd/user/pi-agg.service`):
 
@@ -124,27 +199,25 @@ WantedBy=default.target
 
 `systemctl --user enable --now pi-agg`. Sessions it started stop when it stops.
 
-## Tests
+## Hosting
 
-```sh
-dotnet test --solution Aggregator.slnx
-pnpm -r test
-dotnet build Aggregator.slnx && node packages/plugin/test/e2e/run.ts   # real pi + fake LLM
-AGG_E2E_DIST=1 node packages/plugin/test/e2e/run.ts                     # same, against the bundle
-```
+`docker compose` runs two services:
 
-### Theme (fonts, colors)
+- `web` (`packages/frontend/Dockerfile`): the built web app on Caddy. It forwards `/api` and `/ws`
+  to `backend`, so browsers see one origin. It is the only published port: `127.0.0.1:5400`.
+- `backend` (`src/Aggregator.Api/Dockerfile`): the API, not reachable from outside.
 
-The web container serves `./theme/custom.css` (gitignored), loaded after the app's own styles:
+Everything persistent (SQLite databases, encrypted files, login cookie keys) is in the `data`
+volume. Back it up together with `AGG_MASTER_KEY`; neither is useful without the other.
+`X-Forwarded-*` headers from your TLS proxy pass through `web` to `backend`, which trusts the
+compose network (`AGG_SUBNET`, default `10.240.88.0/24`). If the proxy rewrites hosts, set
+`BASE_URL`.
 
-```sh
-cp theme/custom.css.example theme/custom.css   # then edit: @import a web font, set --font-main, colors
-```
+Without Docker: `pnpm -r build` writes the web app into `src/Aggregator.Api/wwwroot`, then
+`dotnet publish src/Aggregator.Api -c Release`. Set `AGG_TRUSTED_PROXIES` if the proxy isn't
+on loopback.
 
-Changes apply on reload, with no rebuild. Point `AGG_THEME_DIR` at another directory to keep the
-theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwroot/theme/custom.css`.
-
-## Environment
+### Configuration
 
 | Variable | Default | |
 |---|---|---|
@@ -162,30 +235,45 @@ theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwr
 | `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |
 | `AGG_VAPID_SUBJECT` | `mailto:admin@localhost` | contact for Web Push services; set a real `mailto:` |
 
-## Production (docker compose)
+### Theme (fonts, colors)
+
+The web container serves `./theme/custom.css` (gitignored), loaded after the app's own styles:
 
 ```sh
-cp .env.example .env      # fill in AGG_MASTER_KEY and a login method
-docker compose up -d --build
+cp theme/custom.css.example theme/custom.css   # then edit: @import a web font, set --font-main, colors
 ```
 
-Two services:
-- `web` (`packages/frontend/Dockerfile`): the built SPA on Caddy; forwards `/api` and `/ws`
-  to `backend` so browsers see one origin. The only published port: `127.0.0.1:5400`.
-- `backend` (`src/Aggregator.Api/Dockerfile`): the API, not reachable from outside.
+Changes apply on reload, with no rebuild. Point `AGG_THEME_DIR` at another directory to keep the
+theme outside the repo. Without Docker, put the file at
+`src/Aggregator.Api/wwwroot/theme/custom.css`.
 
-Put TLS in front of `web`, e.g. caddy on the host:
+## Development
 
+Requirements: `mise install` (dotnet 10, node 26, pnpm 12).
+
+```sh
+pnpm install
+
+# server on :5400
+cd src/Aggregator.Api
+export AGG_MASTER_KEY=$(openssl rand -base64 32)
+export AGG_DEV_LOGIN=1                    # or ENABLE_AUTH_PASSWORD=1 AUTH_USERNAME=admin AUTH_PASSWORD=...
+dotnet run
+
+# web on :3400 (proxies /api and /ws to :5400)
+cd packages/frontend && pnpm dev
 ```
-agg.example.com {
-  reverse_proxy 127.0.0.1:5400
-}
+
+Tests:
+
+```sh
+dotnet test --solution Aggregator.slnx
+pnpm -r test
+dotnet build Aggregator.slnx && node packages/plugin/test/e2e/run.ts   # real pi + fake LLM
+AGG_E2E_DIST=1 node packages/plugin/test/e2e/run.ts                     # same, against the bundle
 ```
 
-Everything persistent (sqlite dbs, encrypted artifacts, login cookie keys) is in the `data`
-volume. Back it up together with `AGG_MASTER_KEY`; neither is useful without the other.
-`X-Forwarded-*` headers from your TLS proxy pass through `web` (it trusts private ranges)
-to `backend`, which trusts the compose network (`AGG_SUBNET`, default `10.240.88.0/24`).
-
-Without docker: `pnpm -r build` writes the SPA into `src/Aggregator.Api/wwwroot`, then
-`dotnet publish src/Aggregator.Api -c Release`; set `AGG_TRUSTED_PROXIES` if the proxy isn't on loopback.
+Layout: `src/Aggregator.Api` (server), `packages/plugin` (pi extension and host daemon),
+`packages/frontend` (web app), `packages/protocol` (messages between them),
+`packages/design` (UI components). Architecture, decisions and code style are in
+[PLAN.md](PLAN.md).
