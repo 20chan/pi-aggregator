@@ -43,7 +43,8 @@ public record struct Host(
   public static async Task<Host?> GetByToken(string token) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();
-    command.CommandText = $"SELECT {COLUMNS} FROM host WHERE tokenHash = $tokenHash AND revokedAt IS NULL";
+    command.CommandText = $@"SELECT {COLUMNS} FROM host WHERE tokenHash = $tokenHash AND revokedAt IS NULL
+      AND userId IN (SELECT id FROM user WHERE disabledAt IS NULL)";
     command.Parameters.AddWithValue("$tokenHash", Crypto.Hash(token));
 
     using var reader = await command.ExecuteReaderAsync();

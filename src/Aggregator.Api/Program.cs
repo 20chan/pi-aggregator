@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Aggregator.Plugins;
 using Aggregator.Sockets;
 using Coravel;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
@@ -67,6 +68,7 @@ var authentication = builder.Services.AddAuthentication(options => {
     options.ExpireTimeSpan = TimeSpan.FromDays(30);
     options.SlidingExpiration = true;
     // An SPA + API: answer with status codes, never redirect.
+    options.Events.OnValidatePrincipal = Auth.ValidatePrincipal;
     options.Events.OnRedirectToLogin = context => {
       context.Response.StatusCode = StatusCodes.Status401Unauthorized;
       return Task.CompletedTask;
@@ -94,6 +96,10 @@ if (Env.ENABLE_AUTH_OAUTH) {
     options.GetClaimsFromUserInfoEndpoint = true;
     options.SaveTokens = false;
     options.Events.OnTicketReceived = Auth.OnTicketReceived;
+    // Claims from the userinfo endpoint are dropped unless mapped; the role may only be there.
+    if (Env.OAUTH_ROLE_CLAIM != null) {
+      options.ClaimActions.MapJsonKey(Env.OAUTH_ROLE_CLAIM, Env.OAUTH_ROLE_CLAIM);
+    }
     if (Env.BASE_URL != null) {
       options.Events.OnRedirectToIdentityProvider = context => {
         context.ProtocolMessage.RedirectUri = Env.BASE_URL + options.CallbackPath;
@@ -105,7 +111,9 @@ if (Env.ENABLE_AUTH_OAUTH) {
       context.HandleResponse();
       context.Response.StatusCode = StatusCodes.Status400BadRequest;
       context.Response.ContentType = "text/html; charset=utf-8";
-      await context.Response.WriteAsync("<p>Login failed or expired.</p><p><a href=\"/api/auth/login\">Try again</a></p>");
+      await context.Response.WriteAsync(context.Failure?.Message == Auth.DISABLED
+        ? "<p>This account is disabled. Ask an admin.</p>"
+        : "<p>Login failed or expired.</p><p><a href=\"/api/auth/login\">Try again</a></p>");
     };
   });
 }
@@ -113,9 +121,6 @@ builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options => {
   options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
   options.AddPolicy("pair", context => RateLimitPartition.GetFixedWindowLimiter(
-    context.Connection.RemoteIpAddress?.ToString() ?? "",
-    _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
-  options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
     context.Connection.RemoteIpAddress?.ToString() ?? "",
     _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });

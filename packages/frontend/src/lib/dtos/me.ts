@@ -1,9 +1,10 @@
+export type Role = 'admin' | 'member';
+
 export interface Me {
   id: string;
   name: string;
   email: string;
-  /** null = keep forever */
-  retentionDays: number | null;
+  role: Role;
   /** Logs in with a username and password (can change it in settings). */
   password: boolean;
 }

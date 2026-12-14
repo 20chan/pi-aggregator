@@ -7,19 +7,27 @@ public record struct User(
   string sub,
   string email,
   string name,
-  int? retentionDays,
+  string role,
+  DateTime? disabledAt,
   DateTime createdAt
 ) {
-  const string COLUMNS = "id, sub, email, name, retentionDays, createdAt";
+  public const string ADMIN = "admin";
+  public const string MEMBER = "member";
+
+  const string COLUMNS = "id, sub, email, name, role, disabledAt, createdAt";
 
   static User Read(SqliteDataReader reader) => new(
     reader.GetString(0),
     reader.GetString(1),
     reader.GetString(2),
     reader.GetString(3),
-    reader.IsDBNull(4) ? null : reader.GetInt32(4),
-    reader.ReadTime(5)
+    reader.GetString(4),
+    reader.ReadTimeOrNull(5),
+    reader.ReadTime(6)
   );
+
+  // How the account logs in, from the sub prefix.
+  public string kind => sub.StartsWith("password:") ? "password" : sub.StartsWith("dev:") ? "dev" : "oauth";
 
   // The DEK is only created for new users; on conflict the existing row (and its DEK) wins.
   public static async Task<User> Upsert(string sub, string email, string name) {
@@ -65,10 +73,10 @@ public record struct User(
     return reader.Read() ? Read(reader) : null;
   }
 
-  public static async Task<User[]> ListWithRetention() {
+  public static async Task<User[]> List() {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();
-    command.CommandText = $"SELECT {COLUMNS} FROM user WHERE retentionDays IS NOT NULL";
+    command.CommandText = $"SELECT {COLUMNS} FROM user ORDER BY createdAt";
 
     using var reader = await command.ExecuteReaderAsync();
     var result = new List<User>();
@@ -78,12 +86,39 @@ public record struct User(
     return result.ToArray();
   }
 
-  public static async Task SetRetention(string id, int? days) {
+  public static async Task<bool> IsActive(string id) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();
-    command.CommandText = "UPDATE user SET retentionDays = $days WHERE id = $id";
+    command.CommandText = "SELECT 1 FROM user WHERE id = $id AND disabledAt IS NULL";
     command.Parameters.AddWithValue("$id", id);
-    command.Parameters.AddWithValue("$days", days.HasValue ? days.Value : DBNull.Value);
+    return await command.ExecuteScalarAsync() != null;
+  }
+
+  public static async Task SetRole(string id, string role) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE user SET role = $role WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$role", role);
+    await command.ExecuteNonQueryAsync();
+  }
+
+  // A fresh install (or one whose admins are all gone) gets its admin from the next login.
+  public static async Task PromoteIfNoAdmin(string id) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = @"UPDATE user SET role = 'admin' WHERE id = $id
+      AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin' AND disabledAt IS NULL)";
+    command.Parameters.AddWithValue("$id", id);
+    await command.ExecuteNonQueryAsync();
+  }
+
+  public static async Task SetDisabled(string id, bool disabled) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE user SET disabledAt = $at WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$at", disabled ? Database.Now() : DBNull.Value);
     await command.ExecuteNonQueryAsync();
   }
 
@@ -94,7 +129,7 @@ public record struct User(
     command.Parameters.AddWithValue("$sub", sub);
 
     using var reader = await command.ExecuteReaderAsync();
-    return reader.Read() ? (Read(reader), reader.IsDBNull(6) ? null : reader.GetString(6)) : null;
+    return reader.Read() ? (Read(reader), reader.IsDBNull(7) ? null : reader.GetString(7)) : null;
   }
 
   public static async Task<string?> GetPasswordHash(string id) {

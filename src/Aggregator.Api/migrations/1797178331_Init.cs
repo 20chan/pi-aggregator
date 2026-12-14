@@ -2,6 +2,7 @@ namespace Aggregator;
 
 public static partial class Migrations {
   public static readonly Migration[] Root = [
+    ROOT_ROLES,
     ROOT_PASSWORD,
     ROOT_PUSH,
     new(1797178331, "Init", (conn, tx) => {

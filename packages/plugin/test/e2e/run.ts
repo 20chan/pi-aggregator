@@ -69,8 +69,13 @@ const entriesOf = async () =>
     `/api/hosts/${session?.hostId}/sessions/${session?.id}/entries`,
   );
 
+let hostToken = '';
+// AUTH_USERNAME / AUTH_PASSWORD from the harness: the admin from the first start.
+const admin = new Web(server.url);
+
 try {
   await web.login('alice');
+  assert.equal(await admin.passwordLogin('admin', 'admin-password'), 204);
 
   await step('pair a host with a one-time code', async () => {
     const { code } = await web.req<{ code: string }>(
@@ -83,6 +88,7 @@ try {
       { code, hostName: 'e2e' },
     );
     assert.ok(paired.token.length > 30);
+    hostToken = paired.token;
     await assert.rejects(
       web.req('POST', '/api/hosts/pair', { code, hostName: 'again' }),
       /invalid or expired/,
@@ -532,13 +538,20 @@ try {
     },
   );
 
-  await step('retention validates input', async () => {
+  await step('retention is server-wide and admin-only', async () => {
     await assert.rejects(
-      web.req('PUT', '/api/settings/retention', { days: 0 }),
+      web.req('PUT', '/api/admin/retention', { days: 30 }),
+      /403/,
+    );
+    await assert.rejects(
+      admin.req('PUT', '/api/admin/retention', { days: 0 }),
       /400/,
     );
-    await web.req('PUT', '/api/settings/retention', { days: 30 });
-    await web.req('PUT', '/api/settings/retention', { days: null });
+    await admin.req('PUT', '/api/admin/retention', { days: 30 });
+    assert.deepEqual(await admin.req('GET', '/api/admin/retention'), {
+      days: 30,
+    });
+    await admin.req('PUT', '/api/admin/retention', { days: null });
     await assert.rejects(web.req('DELETE', base()), /409/);
   });
 
@@ -1271,6 +1284,89 @@ try {
       assert.equal((await login('admin', 'admin-password')).status, 204);
     },
   );
+
+  await step('admins manage members; disabled users lose access', async () => {
+    type Member = { id: string; name: string; role: string; self: boolean };
+    const members = () => admin.req<Member[]>('GET', '/api/admin/users');
+    const idOf = async (name: string) =>
+      (await members()).find((u) => u.name === name)?.id ?? '';
+    await assert.rejects(web.req('GET', '/api/admin/users'), /403/);
+
+    await admin.req('POST', '/api/admin/users', {
+      username: 'erin',
+      password: 'erin-first-pw',
+    });
+    await assert.rejects(
+      admin.req('POST', '/api/admin/users', {
+        username: 'ERIN',
+        password: 'whatever-pw',
+      }),
+      /409/,
+    );
+    const erin = new Web(server.url);
+    assert.equal(await erin.passwordLogin('erin', 'erin-first-pw'), 204);
+    const erinId = await idOf('erin');
+
+    await admin.req('PUT', `/api/admin/users/${erinId}/role`, {
+      role: 'admin',
+    });
+    assert.ok((await erin.req<Member[]>('GET', '/api/admin/users')).length);
+    await admin.req('PUT', `/api/admin/users/${erinId}/role`, {
+      role: 'member',
+    });
+    await assert.rejects(erin.req('GET', '/api/admin/users'), /403/);
+
+    await admin.req('PUT', `/api/admin/users/${erinId}/password`, {
+      password: 'erin-reset-pw',
+    });
+    assert.equal(await erin.passwordLogin('erin', 'erin-first-pw'), 401);
+    assert.equal(await erin.passwordLogin('erin', 'erin-reset-pw'), 204);
+
+    const self = (await members()).find((u) => u.self);
+    await assert.rejects(
+      admin.req('PUT', `/api/admin/users/${self?.id}/disabled`, {
+        disabled: true,
+      }),
+      /409/,
+    );
+
+    await admin.req('PUT', `/api/admin/users/${erinId}/disabled`, {
+      disabled: true,
+    });
+    await assert.rejects(erin.req('GET', '/api/me'), /401/);
+    assert.equal(await erin.passwordLogin('erin', 'erin-reset-pw'), 403);
+    await admin.req('PUT', `/api/admin/users/${erinId}/disabled`, {
+      disabled: false,
+    });
+    assert.equal(await erin.passwordLogin('erin', 'erin-reset-pw'), 204);
+
+    // Last: disabling alice cuts her machines, and her host token stops working.
+    const sse = web.sse(`${firstBase()}/events`);
+    await waitFor('alice stream', async () =>
+      sse.events.some((e) => e.event === 'state'),
+    );
+    await admin.req('PUT', `/api/admin/users/${await idOf('alice')}/disabled`, {
+      disabled: true,
+    });
+    await assert.rejects(web.req('GET', '/api/sessions'), /401/);
+    const ws = new WebSocket(`${server.url.replace('http', 'ws')}/ws/host`);
+    const code = await new Promise<number>((resolve) => {
+      ws.onopen = () =>
+        ws.send(
+          JSON.stringify({
+            type: 'hello',
+            token: hostToken,
+            protocol: 1,
+            processId: 'probe',
+            hostName: 'probe',
+            piVersion: '0',
+          }),
+        );
+      ws.onclose = (e) => resolve(e.code);
+    });
+    assert.equal(code, 4401);
+    await waitFor('alice stream cut', async () => sse.done, 30_000);
+  });
 } finally {
   daemon?.kill('SIGTERM');
   pi?.stop();

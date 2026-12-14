@@ -17,6 +17,9 @@ public static class Env {
   public static readonly string AUTH_AUTHORITY = Get("AUTH_AUTHORITY") ?? "";
   public static readonly string OAUTH_CLIENT_ID = Get("OAUTH_CLIENT_ID") ?? "";
   public static readonly string OAUTH_CLIENT_SECRET = Get("OAUTH_CLIENT_SECRET") ?? "";
+  // Claim (in the id token or userinfo) that sets the role at every OAuth login: "admin" in it
+  // makes an admin, anything else a member. Unset: admins assign roles on the admin page.
+  public static readonly string? OAUTH_ROLE_CLAIM = Get("OAUTH_ROLE_CLAIM");
 
   // CIDRs whose X-Forwarded-* headers are trusted, e.g. "172.16.0.0/12" for a proxy on a docker network.
   public static readonly string[] TRUSTED_PROXIES = (Get("AGG_TRUSTED_PROXIES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

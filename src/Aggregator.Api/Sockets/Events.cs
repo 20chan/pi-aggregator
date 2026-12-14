@@ -44,7 +44,7 @@ public static class Events {
 
   public static bool HasSubscribers(string topic) => topics.TryGetValue(topic, out var s) && !s.IsEmpty;
 
-  // `stillAllowed` runs on every heartbeat so an unshared teammate stops receiving within one interval.
+  // Checked on every heartbeat, so an unshared or disabled user stops receiving within one interval.
   public static async Task Stream(HttpContext context, Channel<SseEvent> channel, Func<SseEvent, bool>? filter = null, Func<Task<bool>>? stillAllowed = null) {
     var ct = context.RequestAborted;
     using var heartbeat = new PeriodicTimer(TimeSpan.FromSeconds(20));
@@ -54,7 +54,7 @@ public static class Events {
     while (!ct.IsCancellationRequested) {
       var done = await Task.WhenAny(reading, ticking);
       if (done == ticking) {
-        if (stillAllowed != null && !await stillAllowed()) {
+        if (!await User.IsActive(context.User.UserId()) || (stillAllowed != null && !await stillAllowed())) {
           return;
         }
         await context.Response.WriteAsync(": ping\n\n", ct);

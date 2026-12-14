@@ -101,7 +101,7 @@ processId>` and `PI_AGG_PLUGIN=<entry>`:
   - `/`: hosts and sessions, with children nested
   - `/s/$sessionId`: transcript, queue and composer
   - `/hosts`: pairing codes, rename, revoke
-  - `/settings`: retention
+  - `/settings`: account, password, notifications; `/settings/admin` (admins): members, add member, retention
 - Reuses the design package's `layouts`, `components/Box` and `utils/cn`. Don't import
   `components/System.tsx`, because it depends on react-start.
 - Mobile first: composer pinned to the bottom (`dvh`, safe-area insets), collapsible
@@ -138,8 +138,8 @@ on both sides (D29, D33).
 - The OIDC provider is set with `AUTH_AUTHORITY` (no default). Discovery is at `<authority>/.well-known/openid-configuration`.
 - Client `pi-aggregator-web`: confidential, code + PKCE (S256). Uses ASP.NET
   `AddCookie()` + `AddOpenIdConnect()` with authority `AUTH_AUTHORITY`.
-- User key = `sub`. Roles are deferred (see §9 Open). Until then every authenticated user
-  can use the app, and only their own hosts.
+- User key = `sub` (`password:<username>` for password accounts). Roles `admin` / `member`
+  (D37): admins manage members and retention; everyone else uses their own and shared hosts.
 - Cookie: `Secure`, `HttpOnly`, `SameSite=Lax`. State-changing requests also require the
   `X-Requested-With` header or an antiforgery check.
 
@@ -184,8 +184,9 @@ user is: delete their file and artifact dir, then their DEK.
 ### 5.2 Schemas
 ```
 root.db
-  user(id TEXT PK, sub TEXT UNIQUE, email, name, wrappedDek BLOB,
-       retentionDays INTEGER NULL /* NULL = forever */, createdAt)
+  user(id TEXT PK, sub TEXT UNIQUE, email, name, wrappedDek BLOB, createdAt,
+       passwordHash NULL, role /* admin | member */, disabledAt NULL)
+  kv(key PK, value BLOB /* sealed */)  -- VAPID key, retentionDays (absent = forever)
   host(id TEXT PK, userId, name, tokenHash BLOB UNIQUE, lastSeenAt, revokedAt, createdAt)
   pairing_code(codeHash BLOB PK, userId, expiresAt, usedAt NULL)
   host_acl(hostId, userId, level, PK(hostId, userId))          -- M6
@@ -220,9 +221,9 @@ users/{userId}.db
 - **Key rotation:** re-wrap the DEKs under a new KEK (`Aggregator.Api rotate-kek`). There is no data re-encryption.
 
 ### 5.4 Retention
-- The default is **forever** (`user.retentionDays = NULL`). Each user can change it on
-  `/settings` (forever, or N days) and change it back at any time.
-- A daily Coravel job goes through users with a non-null value. In their db it deletes
+- The default is **forever** (no `retentionDays` in `kv`). One server-wide value, set by admins
+  on `/settings/admin` (forever, or N days) and changeable back at any time.
+- A daily Coravel job, when a value is set, goes through every user. In their db it deletes
   sessions whose `updatedAt` is older than the cutoff, together with their `entry`,
   `queue_item` and `artifact` rows, and then deletes the artifact files no longer referenced.
   Sessions that are still connected are never deleted.
@@ -336,7 +337,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D6 | SPA served by .NET, not TanStack Start | One auth authority for browsers and hosts; one origin |
 | D7 | Subagent children are tailed from the parent's session dir | Children often run with `--no-extensions` |
 | D8 | Raw WebSocket for hosts, SSE for browsers, no SignalR | Small, language-neutral protocol; SSE resumes on its own |
-| D9 | Retention defaults to forever and is editable per user | User's request |
+| D9 | Retention defaults to forever; one server-wide value set by admins (was per user until D37) | User's request |
 | D10 | The upstream design package is vendored into `packages/design` (minus Start-only files) | The repo has to build from a fresh clone for teammates |
 | D11 | `Database` opens connections synchronously; table methods stay async like retsuko | SQLite is synchronous underneath; `Crypto` needs sync DEK lookup |
 | D12 | Timestamps stored as ISO-8601 UTC strings | They sort correctly in SQL and round-trip as UTC to the browser |
@@ -363,15 +364,16 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D34 | The session view loads from the end: newest 30 entries, older pages of 40 when the reader nears the top, a window around a prompt picked from the list (gaps fill from the reader's side); a prompt index (`entries?role=user`) keeps the prompt list complete. Scroll position is kept by manual anchoring (`overflow-anchor: none`); markdown is memoized | Rendering markdown, not fetching, was the cost: an 1,800-entry session (8 MB) took 9.7-17 s to show its last reply, now ~0.15 s. Safari has no scroll anchoring, and Chrome's would double-correct |
 | D35 | No personal domains or paths in the repo or its history; the OIDC issuer comes only from `AUTH_AUTHORITY` | The repo is public; the deployment keeps its issuer in the gitignored `.env` |
 | D36 | Login methods are opt-in (`ENABLE_AUTH_OAUTH` with `OAUTH_CLIENT_*`, `ENABLE_AUTH_PASSWORD`); password accounts come from `AUTH_USERNAME`/`AUTH_PASSWORD` (admin, synced at start, password owned by env) or the server CLI (`user set-password`), PBKDF2-SHA256 600k from the stdlib; `BASE_URL` (origin only) fixes the OIDC redirect URI and pairing URL | Self-hosters without an IdP; no open sign-up; no new dependency; subpath hosting would need router/proxy/service-worker changes |
+| D37 | Roles `admin` / `member`, read from the db per request (not the cookie). Admin = the `AUTH_USERNAME` account, or `OAUTH_ROLE_CLAIM` at each OAuth login, or set on the admin page; with no admin, the next login becomes one (migration: the oldest user). Members are disabled, not deleted; disabling rejects the cookie, cuts SSE within a heartbeat and refuses host tokens. Admins can't act on themselves. Login throttling counts only failures | Team use needs member management; disable is reversible and destroys nothing; a role in the cookie would outlive a demotion |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
-Open:
-- Roles (deferred by user): `roles` vs `groups` claim, and what roles gate (admin view, who may enroll hosts).
+Open: none.
 
 ## 10. Progress log
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · auth · Roles (admin/member), `/settings/admin`: members (role, set password, disable), add member, server-wide retention; `OAUTH_ROLE_CLAIM`; failure-only login throttle; migration Roles (oldest user → admin, retention → kv). e2e step added.
 - 2026-12-14 · auth · Env renamed: `ENABLE_AUTH_PASSWORD`, `ENABLE_AUTH_OAUTH`, `OAUTH_CLIENT_ID/SECRET`; admin account from `AUTH_USERNAME`/`AUTH_PASSWORD`.
 
 - 2026-12-14 · auth · Username/password login (CLI-created accounts, change in settings, rate-limited, share by username), OIDC behind `ENABLE_OIDC`, `/login` page, `BASE_URL`; e2e step added. Deployments must now set `ENABLE_OIDC=1`.

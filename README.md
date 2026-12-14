@@ -54,8 +54,8 @@ Turn on one or both; the login page shows what is enabled.
 
 - **Username and password** (`ENABLE_AUTH_PASSWORD=1`). `AUTH_USERNAME` and `AUTH_PASSWORD`
   give the admin account, created or updated at every start (its password changes only there).
-  There is no sign-up: create more accounts, or reset a forgotten password, on the server. Users
-  change their own password in settings.
+  There is no sign-up: admins add members (username and a first password) and reset passwords
+  on the admin page. Users change their own password in settings. From the server's shell:
 
   ```sh
   dotnet run --project src/Aggregator.Api -- user set-password alice          # development
@@ -65,9 +65,19 @@ Turn on one or both; the login page shows what is enabled.
 - **OAuth / OIDC** (`ENABLE_AUTH_OAUTH=1`) with `AUTH_AUTHORITY` (the issuer URL),
   `OAUTH_CLIENT_ID` and `OAUTH_CLIENT_SECRET`: a confidential client with redirect URI `<origin>/api/auth/callback`
   (`http://localhost:3400/api/auth/callback` for dev). When OAuth is the only method, the app goes
-  straight to the provider.
+  straight to the provider. With `OAUTH_ROLE_CLAIM` (e.g. `roles` or `groups`), the role is
+  read from that claim at every login: `admin` in it makes an admin, anything else a member.
 
 Share a machine with a teammate by their email (OIDC) or username (password).
+
+### Roles and the admin page
+
+Users are `admin` or `member`. Admins get **settings → admin**: the member list (role, set
+password, disable/enable), adding password members, and the server-wide transcript retention.
+Who is admin: the `AUTH_USERNAME` account; with `OAUTH_ROLE_CLAIM`, whoever the claim says;
+otherwise admins assign roles there. If there is no admin at all, the next user to log in becomes
+one. Disabling keeps the account's data, but logs them out, cuts their live streams and
+disconnects their machines. Admins can't demote or disable themselves.
 
 ## Connect a machine
 
@@ -145,6 +155,7 @@ theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwr
 | `ENABLE_AUTH_OAUTH` | — | `1` turns on OAuth (OIDC) login; needs the three below |
 | `AUTH_AUTHORITY` | — | OIDC issuer URL |
 | `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | — | OAuth client |
+| `OAUTH_ROLE_CLAIM` | — | claim that sets the role at login (`admin` in it = admin); unset: roles are set on the admin page |
 | `BASE_URL` | from the request | public origin, e.g. `https://agg.example.com` (no path): the OIDC redirect URI and the URL in the pairing instructions |
 | `AGG_THEME_DIR` | `./theme` | compose only: directory with `custom.css`, mounted into `web` |
 | `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |

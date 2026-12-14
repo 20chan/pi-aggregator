@@ -125,6 +125,22 @@ export class Web {
     this.cookie = (resp.headers.get('set-cookie') ?? '').split(';')[0];
   }
 
+  /** Status of POST /api/auth/password; on 204 the session cookie is kept. */
+  async passwordLogin(username: string, password: string) {
+    const resp = await fetch(`${this.url}/api/auth/password`, {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'agg',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username, password }),
+    });
+    if (resp.status === 204) {
+      this.cookie = (resp.headers.get('set-cookie') ?? '').split(';')[0];
+    }
+    return resp.status;
+  }
+
   async req<T = unknown>(
     method: string,
     path: string,

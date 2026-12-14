@@ -1,11 +1,23 @@
+using System.Text;
 using Aggregator.Sockets;
 
 namespace Aggregator.Plugins;
 
+// One server-wide policy, set by admins. null = keep forever (the default).
 public static class RetentionJob {
+  public static async Task<int?> GetDays() =>
+    await Kv.Get(Migrations.RETENTION_KEY) is { } value ? int.Parse(Encoding.UTF8.GetString(value)) : null;
+
+  public static Task SetDays(int? days) =>
+    Kv.Set(Migrations.RETENTION_KEY, days == null ? null : Encoding.UTF8.GetBytes(days.Value.ToString()));
+
   public static async Task Run() {
-    foreach (var user in await User.ListWithRetention()) {
-      var cutoff = DateTime.UtcNow.AddDays(-user.retentionDays!.Value);
+    if (await GetDays() is not { } days) {
+      return;
+    }
+
+    var cutoff = DateTime.UtcNow.AddDays(-days);
+    foreach (var user in await User.List()) {
       foreach (var sessionId in await Session.ListIdsOlderThan(user.id, cutoff)) {
         if (HostHub.Get(user.id, sessionId) != null) {
           continue;

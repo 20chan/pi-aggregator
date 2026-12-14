@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace Aggregator.Controllers;
 
@@ -39,11 +38,15 @@ public class AuthController(IWebHostEnvironment environment): Controller {
 
   public record PasswordLogin([Required] string username, [Required] string password);
 
-  [EnableRateLimiting("login")]
   [HttpPost("auth/password")]
   public async Task<IActionResult> PasswordLoginPost([FromBody] PasswordLogin req) {
     if (!Env.ENABLE_AUTH_PASSWORD) {
       return NotFound();
+    }
+
+    var throttle = $"ip:{HttpContext.Connection.RemoteIpAddress}";
+    if (LoginThrottle.Blocked(throttle)) {
+      return StatusCode(429, new { error = "too many attempts, wait a minute" });
     }
 
     var username = req.username.Trim();
@@ -51,9 +54,15 @@ public class AuthController(IWebHostEnvironment environment): Controller {
       ? await Aggregator.User.GetWithPasswordHash(Password.Sub(username))
       : null;
     if (!Password.Verify(req.password, found?.hash) || found == null) {
+      LoginThrottle.Fail(throttle);
       return Unauthorized(new { error = "wrong username or password" });
     }
 
+    if (found.Value.user.disabledAt != null) {
+      return StatusCode(403, new { error = "this account is disabled" });
+    }
+
+    await Aggregator.User.PromoteIfNoAdmin(found.Value.user.id);
     await Auth.SignIn(HttpContext, found.Value.user);
     return NoContent();
   }
@@ -65,6 +74,11 @@ public class AuthController(IWebHostEnvironment environment): Controller {
     }
 
     var user = await Aggregator.User.Upsert($"dev:{name}", $"{name}@dev.local", name);
+    if (user.disabledAt != null) {
+      return StatusCode(403, new { error = "this account is disabled" });
+    }
+
+    await Aggregator.User.PromoteIfNoAdmin(user.id);
     await Auth.SignIn(HttpContext, user);
     return Redirect(LocalOnly(redirect));
   }
@@ -86,13 +100,12 @@ public class AuthController(IWebHostEnvironment environment): Controller {
     var u = user.Value;
     // Whether the settings page offers a password change.
     var password = await Aggregator.User.GetPasswordHash(u.id) != null && !Auth.IsEnvUser(u);
-    return Ok(new { u.id, u.name, u.email, u.retentionDays, password });
+    return Ok(new { u.id, u.name, u.email, u.role, password });
   }
 
   public record PasswordChange([Required] string current, [Required] string next);
 
   [Authorize]
-  [EnableRateLimiting("login")]
   [HttpPut("me/password")]
   public async Task<IActionResult> ChangePassword([FromBody] PasswordChange req) {
     var id = HttpContext.User.UserId();
@@ -103,7 +116,11 @@ public class AuthController(IWebHostEnvironment environment): Controller {
     if (await Aggregator.User.Get(id) is { } user && Auth.IsEnvUser(user)) {
       return Conflict(new { error = "this password is set by AUTH_PASSWORD on the server" });
     }
+    if (LoginThrottle.Blocked($"user:{id}")) {
+      return StatusCode(429, new { error = "too many attempts, wait a minute" });
+    }
     if (req.current.Length > Password.MAX_LENGTH || !Password.Verify(req.current, hash)) {
+      LoginThrottle.Fail($"user:{id}");
       return BadRequest(new { error = "current password is wrong" });
     }
     if (Password.Problem(req.next) is { } problem) {
