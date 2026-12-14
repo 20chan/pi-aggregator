@@ -1,21 +1,35 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { activeBranch } from '#/lib/branch';
-import type { PiMessage } from '#/lib/dtos';
+import type { EntryRow, PiMessage } from '#/lib/dtos';
 import { EntryView, MessageView } from './EntryView';
 import type { SessionStream } from './useSessionStream';
 
 /** Within this many px of the bottom, new output keeps the view pinned to the bottom. */
 const STICKY_PX = 120;
 
-export function Transcript({ stream }: { stream: SessionStream }) {
-  const { version } = stream;
-  const leafId = stream.state?.leafId ?? null;
+export const entryAnchor = (entryId: string) => `entry-${entryId}`;
 
+export function useActiveBranch(stream: SessionStream) {
+  const leafId = stream.state?.leafId ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: stream mutates; version marks changes
-  const branch = useMemo(
+  return useMemo(
     () => activeBranch(stream.entries, leafId),
-    [stream, version, leafId],
+    [stream, stream.version, leafId],
   );
+}
+
+// The page itself scrolls; the sticky composer sits at its end, so scrolling the last entry into
+// view would leave it hidden behind the composer.
+const scrollToEnd = () =>
+  window.scrollTo({ top: document.documentElement.scrollHeight });
+
+export function Transcript({
+  stream,
+  branch,
+}: {
+  stream: SessionStream;
+  branch: EntryRow[];
+}) {
   const results = useMemo(() => {
     const map = new Map<string, PiMessage>();
     for (const row of branch) {
@@ -27,41 +41,51 @@ export function Transcript({ stream }: { stream: SessionStream }) {
     return map;
   }, [branch]);
 
-  const bottom = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const sticky = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new session starts pinned to the end
+  useEffect(() => {
+    sticky.current = true;
+  }, [stream]);
   useEffect(() => {
     const onScroll = () => {
-      const el = document.scrollingElement ?? document.documentElement;
+      const el = document.documentElement;
       sticky.current =
         el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_PX;
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    // Images and highlighted code grow the page after the render that added them.
+    const observer = new ResizeObserver(() => sticky.current && scrollToEnd());
+    if (root.current) {
+      observer.observe(root.current);
+    }
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      observer.disconnect();
+    };
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on every change
   useLayoutEffect(() => {
     if (sticky.current) {
-      bottom.current?.scrollIntoView({ block: 'end' });
+      scrollToEnd();
     }
-  }, [version]);
-
-  if (branch.length === 0 && !stream.streaming) {
-    return (
-      <div className="text-muted py-4">
-        {stream.open ? 'No messages yet.' : 'Connecting…'}
-      </div>
-    );
-  }
+  }, [stream.version]);
 
   return (
-    <div className="min-w-0">
+    <div ref={root} className="min-w-0">
+      {branch.length === 0 && !stream.streaming && (
+        <div className="text-muted py-4">
+          {stream.open ? 'No messages yet.' : 'Connecting…'}
+        </div>
+      )}
       {branch.map((row) => (
-        <EntryView
+        <div
           key={row.entry.id}
-          entry={row.entry}
-          results={results}
-          tools={stream.tools}
-        />
+          id={entryAnchor(row.entry.id)}
+          className="scroll-mt-[calc(var(--header-height)+0.5rem)]"
+        >
+          <EntryView entry={row.entry} results={results} tools={stream.tools} />
+        </div>
       ))}
       {stream.streaming && (
         <div className="opacity-80">
@@ -72,7 +96,6 @@ export function Transcript({ stream }: { stream: SessionStream }) {
           />
         </div>
       )}
-      <div ref={bottom} />
     </div>
   );
 }

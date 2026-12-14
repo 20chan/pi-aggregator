@@ -43,3 +43,46 @@ export function activeBranch(
   }
   return chain(entries, leaf);
 }
+
+export interface Prompt {
+  entryId: string;
+  index: number;
+  text: string;
+  startedAt: string;
+  /** Timestamp of the last entry before the next prompt: when this run's work ended. */
+  endedAt: string;
+}
+
+function promptText(content: unknown): string {
+  if (typeof content === 'string') {
+    return content.replace(/\s+/g, ' ').trim();
+  }
+  const blocks = Array.isArray(content)
+    ? (content as { type: string; text?: string }[])
+    : [];
+  const text = blocks
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text ?? '')
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text || (blocks.some((b) => b.type === 'image') ? '[image]' : '');
+}
+
+export function promptsOf(branch: EntryRow[]): Prompt[] {
+  const prompts: Prompt[] = [];
+  for (const { entry } of branch) {
+    if (entry.message?.role === 'user') {
+      prompts.push({
+        entryId: entry.id,
+        index: prompts.length + 1,
+        text: promptText(entry.message.content),
+        startedAt: entry.timestamp,
+        endedAt: entry.timestamp,
+      });
+    } else if (prompts.length > 0 && entry.timestamp) {
+      (prompts.at(-1) as Prompt).endedAt = entry.timestamp;
+    }
+  }
+  return prompts;
+}

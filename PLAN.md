@@ -356,6 +356,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Session view: prompt list (Langfuse-style; #, time, run duration, current prompt highlighted, click to jump) as a left panel on xl and a drawer from the sticky bar below xl. Fixed opening at "almost the end": the page now scrolls to its real end (the sticky composer used to cover the last lines) and re-pins when late content grows it.
 - 2026-12-14 · UI · Sessions tab rebuilt as a table with Langfuse-style filters; "new session" tab removed (button in the toolbar). Server: `createdAt` = pi header time, `updatedAt` only moves on activity, prompt counts; daemon lists all disk sessions (scan cached by mtime/size; 53 files / 58 MB in ~200 ms). e2e 29/29, filter unit tests.
 - 2026-12-14 · M5 · Sessions list shows each daemon host's closed sessions ("on disk"); open = read-only import, then "resume on host". e2e 29/29 (sources and bundle).
 - 2026-12-14 · M5 · `pnpm --filter pi-aggregator host` runs the daemon from a clone via tsx (no build step); README and systemd unit use it.
