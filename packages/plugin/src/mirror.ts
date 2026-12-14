@@ -62,7 +62,7 @@ export class Mirror {
       id: sm.getSessionId(),
       cwd: sm.getCwd(),
       createdAt: sm.getHeader()?.timestamp,
-      name: this.pi.getSessionName(),
+      name: this.pi.getSessionName() ?? null,
       title: this.findTitle(),
       model: this.modelId(),
       thinking: this.pi.getThinkingLevel(),
@@ -233,6 +233,10 @@ export class Mirror {
       }
       case 'abort':
         this.ctx.abort();
+        return null;
+      case 'setName':
+        this.pi.setSessionName(message.name);
+        this.tick();
         return null;
       case 'compact':
         this.ctx.compact();

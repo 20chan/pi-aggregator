@@ -160,6 +160,36 @@ public class SessionController: Controller {
     return Content(restored?.GetRawText() ?? "null", "application/json");
   }
 
+  public record NameRequest(string? name);
+
+  // Live sessions are renamed in pi itself (like /name), so the terminal shows the same name;
+  // offline ones on the server, which hands the name to pi when the session connects again.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/name")]
+  public async Task<IActionResult> Rename(string hostId, string sessionId, [FromBody] NameRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var name = string.Join(' ', (req.name ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+    if (name.Length > 200) {
+      return BadRequest(new { error = "name must be at most 200 characters" });
+    }
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "rename");
+
+    var live = HostHub.Get(host.userId, session.id);
+    if (live != null && !live.readOnly) {
+      try {
+        await live.connection.Request(new JsonObject { ["type"] = "setName", ["sessionId"] = session.id, ["name"] = name });
+      } catch (HttpError) {
+        // pi runs a plugin from before setName: the name stays on the server only.
+      }
+    }
+    var renamed = (live?.info ?? session) with { name = name.Length == 0 ? null : name };
+    if (live != null) {
+      live.info = renamed;
+    }
+    await Session.Upsert(host.userId, renamed);
+    await Sockets.HostSocket.PublishState(host.userId, session.id);
+    return NoContent();
+  }
+
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/compact")]
   public async Task<IActionResult> Compact(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);

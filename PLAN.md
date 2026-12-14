@@ -355,6 +355,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D28 | Sessions is one tanstack-table of mirrored + disk sessions (subagents as expandable sub-rows): host, directory, created (pi header time), last active, duration (last active − created), traces (= user prompts, as in Langfuse). Filtering is our own predicate (rows of column/operator/value, ANDed, plus search and time range), not tanstack column filters; search, filters and sort live in the URL | Langfuse-style filters allow several conditions on one column, which tanstack's one-filter-per-column model doesn't; the URL keeps them across opening a session and going back |
 | D29 | Web prompts go into pi's own queue (`deliverAs` steer/followUp); the server keeps no queue (table dropped). The plugin mirrors pi's queue to the web | User requirement: web and CLI must show and run the same queue. Cost: no per-item edit or reorder; terminal sessions can't be dequeued from the web (extension API limit) |
 | D30 | Resume refuses when the session is live in the aggregator (returns it instead) or another pi process runs in that cwd (Linux `/proc`; "resume anyway" overrides) | Two pi processes on one session file diverge silently and can corrupt its tree; pi keeps no lock or open fd to detect it properly |
+| D31 | Session names live in pi (`setName` → `pi.setSessionName`, same as `/name`); the web only names offline sessions on the server, and hands that name to pi when the session next connects unless pi already has one | One name for terminal and web, like the queue (D29); pi stays the source of truth |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -364,6 +365,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Status is the first column in Sessions. Sessions can be renamed from the session header (✎); live ones through pi itself (`/name` in the terminal shows on the web too), offline ones adopted by pi on resume (D31). e2e 36/36 (sources and bundle).
 - 2026-12-14 · UI · Pinned prompt: hidden whenever any prompt is visible between header and composer; compact (text-sm, 2 lines, tight padding), number aligned with the text, ▾/▴ to expand with line breaks kept.
 - 2026-12-14 · UI · Pinned prompt: while reading an answer, its prompt stays pinned under the header (zero-height sticky overlay, so pinning/collapsing never shifts the page); long prompts collapse to ~3 lines with "more", tap to expand.
 - 2026-12-14 · UI · Running state made obvious: labelled status badge (working with spinner / needs input / idle / offline / on disk) in the sessions table (new Status column, sorts running first) and session header; "working · m:ss" line above the composer; ● in the tab title while working.

@@ -10,6 +10,7 @@ import {
   HOST_ENTRY,
   makeAgentDir,
   REPO,
+  type Rpc,
   startPi,
   startServer,
   Web,
@@ -361,6 +362,49 @@ try {
       );
       assert.equal(new Date(s.createdAt).toISOString(), header.timestamp);
       firstCreatedAt = header.timestamp;
+    },
+  );
+
+  const summaryName = async () => (await web.req<Summary>('GET', base())).name;
+  const piName = async () =>
+    (
+      (await (pi as Rpc).request({ type: 'get_state' })) as {
+        data: { sessionName?: string };
+      }
+    ).data.sessionName;
+
+  await step(
+    'renaming on the web sets the name in pi itself (like /name)',
+    async () => {
+      await web.req('POST', `${base()}/name`, {
+        name: '  payment\nrefactor  ',
+      });
+      assert.equal(await piName(), 'payment refactor');
+      await waitFor(
+        'web name',
+        async () => (await summaryName()) === 'payment refactor',
+      );
+      const row = (await web.req<Summary[]>('GET', '/api/sessions')).find(
+        (x) => x.id === session?.id,
+      );
+      assert.equal(row?.name, 'payment refactor');
+    },
+  );
+
+  await step(
+    '/name in pi shows on the web; an empty name clears it',
+    async () => {
+      await pi?.request({
+        type: 'set_session_name',
+        name: 'named in the terminal',
+      });
+      await waitFor(
+        'terminal name on the web',
+        async () => (await summaryName()) === 'named in the terminal',
+      );
+      await web.req('POST', `${base()}/name`, { name: '' });
+      await waitFor('cleared', async () => (await summaryName()) === null);
+      assert.equal(await piName(), undefined);
     },
   );
 
@@ -765,6 +809,16 @@ try {
           ([, , t]) => t === 'echo: hello there',
         ),
       );
+      await web.req(
+        'POST',
+        `/api/hosts/${hostId()}/sessions/${firstSession()}/name`,
+        { name: 'renamed offline' },
+      );
+      const renamed = await web.req<Summary>(
+        'GET',
+        `/api/hosts/${hostId()}/sessions/${firstSession()}`,
+      );
+      assert.equal(renamed.name, 'renamed offline');
     },
   );
 
@@ -849,6 +903,20 @@ try {
       return t.some(([, , x]) => x === 'echo: hello there') && t;
     });
     assert.ok(texts.length > 3);
+    // The offline name was handed to pi: it's in the session file now, as if typed with /name.
+    const { readFile } = await import('node:fs/promises');
+    await waitFor('pi adopted the offline name', async () =>
+      (await readFile(old.file, 'utf8'))
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+        .some((e) => e.type === 'session_info' && e.name === 'renamed offline'),
+    );
+    const resumed = await web.req<Summary>(
+      'GET',
+      `/api/hosts/${hostId()}/sessions/${firstSession()}`,
+    );
+    assert.equal(resumed.name, 'renamed offline');
   });
 
   await step(

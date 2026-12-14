@@ -22,7 +22,8 @@ export interface SessionInfo {
   cwd: string;
   /** Session header timestamp (ISO). */
   createdAt?: string;
-  name?: string;
+  /** pi's session name (`/name`); null when it has none. */
+  name?: string | null;
   /** First user message, truncated: a list label when the session has no name. */
   title?: string;
   /** `provider/modelId` */
@@ -97,7 +98,7 @@ export type HostMessage =
       leafId?: string | null;
       model?: string;
       thinking?: string;
-      name?: string;
+      name?: string | null;
       title?: string;
     }
   | {
@@ -131,6 +132,8 @@ export type ServerMessage =
     }
   | { type: 'abort'; reqId: string; sessionId: string }
   | { type: 'compact'; reqId: string; sessionId: string }
+  /** Like `/name` in pi; an empty name clears it. */
+  | { type: 'setName'; reqId: string; sessionId: string; name: string }
   | { type: 'setModel'; reqId: string; sessionId: string; model: string }
   | { type: 'setThinking'; reqId: string; sessionId: string; level: string }
   | { type: 'listModels'; reqId: string; sessionId: string }

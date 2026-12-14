@@ -35,6 +35,10 @@ export const restoreQueue = (base: string) =>
     method: 'POST',
   });
 
+/** Empty clears the name. */
+export const renameSession = (base: string, name: string) =>
+  api<void>(`${base}/name`, { method: 'POST', body: { name } });
+
 export const compactSession = (base: string) =>
   api<void>(`${base}/compact`, { method: 'POST' });
 

@@ -71,10 +71,25 @@ public static class HostSocket {
         var info = message.GetProperty("session");
         var readOnly = info.TryGetProperty("readOnly", out var ro) && ro.GetBoolean();
         var session = ToSession(connection.host.id, info);
+        // A name given on the web while pi was closed: keep it and hand it to pi (pi's own name wins).
+        var adoptName = session.name == null ? (await Session.Get(userId, session.id))?.name : null;
+        if (adoptName != null) {
+          session = session with { name = adoptName };
+        }
         await Session.Upsert(userId, session);
         var live = HostHub.Attach(connection, session, readOnly);
         if (message.TryGetProperty("state", out var state)) {
           live.state = state.Deserialize<LiveState>(JsonSerializerOptions.Web)!;
+        }
+        // Sent before `known`, so the plugin's first state report already carries the name.
+        // Fire and forget: awaiting the result here would block this receive loop.
+        if (adoptName != null && !readOnly) {
+          await connection.Send(new JsonObject {
+            ["type"] = "setName",
+            ["reqId"] = Database.NewId(),
+            ["sessionId"] = session.id,
+            ["name"] = adoptName,
+          });
         }
 
         var known = new JsonArray((await Entry.ListIds(userId, session.id)).Select(id => (JsonNode?)id).ToArray());

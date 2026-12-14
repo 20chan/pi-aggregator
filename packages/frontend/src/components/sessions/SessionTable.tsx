@@ -109,16 +109,16 @@ const STATUS_RANK: Record<RowStatus, number> = {
 
 const columns: ColumnDef<SessionRow>[] = [
   {
-    id: 'label',
-    header: 'Session',
-    accessorFn: (r) => r.label.toLowerCase(),
-    cell: ({ row }) => <NameCell row={row} />,
-  },
-  {
     id: 'status',
     header: 'Status',
     accessorFn: (r) => STATUS_RANK[r.status],
     cell: ({ row }) => <StatusBadge status={row.original.status} />,
+  },
+  {
+    id: 'label',
+    header: 'Session',
+    accessorFn: (r) => r.label.toLowerCase(),
+    cell: ({ row }) => <NameCell row={row} />,
   },
   {
     id: 'host',

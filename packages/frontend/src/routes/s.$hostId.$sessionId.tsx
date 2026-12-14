@@ -69,6 +69,7 @@ function RouteComponent() {
                 summary={summary}
                 state={stream.state}
                 open={stream.open}
+                base={base}
               />
               <SessionControls
                 base={base}
