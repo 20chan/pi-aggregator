@@ -41,7 +41,7 @@ pnpm install
 # server on :5400
 cd src/Aggregator.Api
 export AGG_MASTER_KEY=$(openssl rand -base64 32)   # keep it! it decrypts every transcript
-export ENABLE_PASSWORD=1                           # and/or ENABLE_OIDC=1, see "Login"; or AGG_DEV_LOGIN=1
+export ENABLE_AUTH_PASSWORD=1 AUTH_USERNAME=admin AUTH_PASSWORD=...   # see "Login"; or AGG_DEV_LOGIN=1
 dotnet run
 
 # web on :3400 (proxies /api and /ws to :5400)
@@ -52,17 +52,19 @@ cd packages/frontend && pnpm dev
 
 Turn on one or both; the login page shows what is enabled.
 
-- **Username and password** (`ENABLE_PASSWORD=1`). There is no sign-up: create accounts, or
-  reset a forgotten password, on the server. Users change their own password in settings.
+- **Username and password** (`ENABLE_AUTH_PASSWORD=1`). `AUTH_USERNAME` and `AUTH_PASSWORD`
+  give the admin account, created or updated at every start (its password changes only there).
+  There is no sign-up: create more accounts, or reset a forgotten password, on the server. Users
+  change their own password in settings.
 
   ```sh
   dotnet run --project src/Aggregator.Api -- user set-password alice          # development
   docker compose exec backend dotnet Aggregator.Api.dll user set-password alice   # compose
   ```
 
-- **OIDC** (`ENABLE_OIDC=1`) with `AUTH_AUTHORITY` (the issuer URL), `AUTH_CLIENT_ID` and
-  `AUTH_CLIENT_SECRET`: a confidential client with redirect URI `<origin>/api/auth/callback`
-  (`http://localhost:3400/api/auth/callback` for dev). When OIDC is the only method, the app goes
+- **OAuth / OIDC** (`ENABLE_AUTH_OAUTH=1`) with `AUTH_AUTHORITY` (the issuer URL),
+  `OAUTH_CLIENT_ID` and `OAUTH_CLIENT_SECRET`: a confidential client with redirect URI `<origin>/api/auth/callback`
+  (`http://localhost:3400/api/auth/callback` for dev). When OAuth is the only method, the app goes
   straight to the provider.
 
 Share a machine with a teammate by their email (OIDC) or username (password).
@@ -138,10 +140,11 @@ theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwr
 |---|---|---|
 | `AGG_MASTER_KEY` | — (required) | 32 bytes base64; wraps every user's data key |
 | `AGG_DB_DIR` | `../../db` | `root.db`, `users/*.db`, `artifacts/` |
-| `ENABLE_PASSWORD` | — | `1` turns on username and password login |
-| `ENABLE_OIDC` | — | `1` turns on OIDC login; needs the three `AUTH_*` below |
+| `ENABLE_AUTH_PASSWORD` | — | `1` turns on username and password login |
+| `AUTH_USERNAME`, `AUTH_PASSWORD` | — | admin account, synced at every start (needs `ENABLE_AUTH_PASSWORD`) |
+| `ENABLE_AUTH_OAUTH` | — | `1` turns on OAuth (OIDC) login; needs the three below |
 | `AUTH_AUTHORITY` | — | OIDC issuer URL |
-| `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | — | OIDC client |
+| `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | — | OAuth client |
 | `BASE_URL` | from the request | public origin, e.g. `https://agg.example.com` (no path): the OIDC redirect URI and the URL in the pairing instructions |
 | `AGG_THEME_DIR` | `./theme` | compose only: directory with `custom.css`, mounted into `web` |
 | `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |

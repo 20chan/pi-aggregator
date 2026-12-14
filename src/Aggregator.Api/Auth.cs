@@ -31,5 +31,20 @@ public static class Auth {
   public static Task SignIn(HttpContext context, User user) =>
     context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Principal(user));
 
+  // AUTH_USERNAME / AUTH_PASSWORD: the environment is the source of truth, so this account's
+  // password can't be changed anywhere else (it would come back at the next start).
+  public static bool IsEnvUser(User user) => Env.AUTH_USERNAME != null && user.sub == Password.Sub(Env.AUTH_USERNAME);
+
+  public static async Task SyncEnvUser() {
+    var sub = Password.Sub(Env.AUTH_USERNAME!);
+    var existing = await User.GetWithPasswordHash(sub);
+    if (existing?.hash is { } hash && Password.Verify(Env.AUTH_PASSWORD!, hash)) {
+      return;
+    }
+
+    var user = existing?.user ?? await User.Upsert(sub, "", Env.AUTH_USERNAME!);
+    await User.SetPasswordHash(user.id, Password.Hash(Env.AUTH_PASSWORD!));
+  }
+
   public static string OidcScheme => OpenIdConnectDefaults.AuthenticationScheme;
 }

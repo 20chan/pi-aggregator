@@ -33,11 +33,23 @@ builder.Services.Configure<ForwardedHeadersOptions>(options => {
 // Default key storage is the container's home dir: every restart would log everyone out.
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(Env.DB_DIR, "keys")));
 
-if (!Env.ENABLE_OIDC && !Env.ENABLE_PASSWORD && !(Env.DEV_LOGIN && builder.Environment.IsDevelopment())) {
-  throw new InvalidOperationException("no login method: set ENABLE_OIDC=1 and/or ENABLE_PASSWORD=1 (or AGG_DEV_LOGIN=1 in Development)");
+if (!Env.ENABLE_AUTH_OAUTH && !Env.ENABLE_AUTH_PASSWORD && !(Env.DEV_LOGIN && builder.Environment.IsDevelopment())) {
+  throw new InvalidOperationException("no login method: set ENABLE_AUTH_OAUTH=1 and/or ENABLE_AUTH_PASSWORD=1 (or AGG_DEV_LOGIN=1 in Development)");
 }
-if (Env.ENABLE_OIDC && (Env.AUTH_AUTHORITY == "" || Env.AUTH_CLIENT_ID == "" || Env.AUTH_CLIENT_SECRET == "")) {
-  throw new InvalidOperationException("ENABLE_OIDC=1 needs AUTH_AUTHORITY, AUTH_CLIENT_ID and AUTH_CLIENT_SECRET");
+if (Env.ENABLE_AUTH_OAUTH && (Env.AUTH_AUTHORITY == "" || Env.OAUTH_CLIENT_ID == "" || Env.OAUTH_CLIENT_SECRET == "")) {
+  throw new InvalidOperationException("ENABLE_AUTH_OAUTH=1 needs AUTH_AUTHORITY, OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET");
+}
+if ((Env.AUTH_USERNAME == null) != (Env.AUTH_PASSWORD == null)) {
+  throw new InvalidOperationException("AUTH_USERNAME and AUTH_PASSWORD go together");
+}
+if (Env.AUTH_USERNAME != null) {
+  if (!Env.ENABLE_AUTH_PASSWORD) {
+    throw new InvalidOperationException("AUTH_USERNAME is set but ENABLE_AUTH_PASSWORD is not");
+  }
+  if (!Password.ValidUsername(Env.AUTH_USERNAME) || Password.Problem(Env.AUTH_PASSWORD!) is { } problem) {
+    throw new InvalidOperationException("AUTH_USERNAME: 1-64 of a-z, 0-9, '.', '_', '-'; AUTH_PASSWORD: 8-1024 characters");
+  }
+  await Auth.SyncEnvUser();
 }
 if (Env.BASE_URL != null && !(Uri.TryCreate(Env.BASE_URL, UriKind.Absolute, out var baseUrl)
     && baseUrl.Scheme is "http" or "https" && baseUrl.AbsolutePath == "/" && baseUrl.Query == "")) {
@@ -64,11 +76,11 @@ var authentication = builder.Services.AddAuthentication(options => {
       return Task.CompletedTask;
     };
   });
-if (Env.ENABLE_OIDC) {
+if (Env.ENABLE_AUTH_OAUTH) {
   authentication.AddOpenIdConnect(options => {
     options.Authority = Env.AUTH_AUTHORITY;
-    options.ClientId = Env.AUTH_CLIENT_ID;
-    options.ClientSecret = Env.AUTH_CLIENT_SECRET;
+    options.ClientId = Env.OAUTH_CLIENT_ID;
+    options.ClientSecret = Env.OAUTH_CLIENT_SECRET;
     options.ResponseType = "code";
     // form_post would make the callback a cross-site POST, which CsrfHeader rejects.
     options.ResponseMode = "query";

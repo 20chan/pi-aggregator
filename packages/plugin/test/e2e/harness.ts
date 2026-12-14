@@ -35,6 +35,12 @@ export async function waitFor<T>(
 
 /** Aggregator.Api on a temp db with dev login. Build it first (dotnet build). */
 const MASTER_KEY = Buffer.alloc(32, 7).toString('base64');
+// Login settings shared by the test server and its CLI, as inside one container.
+const AUTH_ENV = {
+  ENABLE_AUTH_PASSWORD: '1',
+  AUTH_USERNAME: 'admin',
+  AUTH_PASSWORD: 'admin-password',
+};
 
 /** The server binary's CLI (`user set-password ...`) against a test server's database. */
 export function serverCli(dbDir: string, args: string[], input: string) {
@@ -43,7 +49,12 @@ export function serverCli(dbDir: string, args: string[], input: string) {
     ['run', '--no-build', '--no-launch-profile', '--', ...args],
     {
       cwd: join(REPO, 'src/Aggregator.Api'),
-      env: { ...process.env, AGG_DB_DIR: dbDir, AGG_MASTER_KEY: MASTER_KEY },
+      env: {
+        ...process.env,
+        ...AUTH_ENV,
+        AGG_DB_DIR: dbDir,
+        AGG_MASTER_KEY: MASTER_KEY,
+      },
       input,
       encoding: 'utf8',
     },
@@ -76,7 +87,7 @@ export async function startServer(port: number) {
         ...process.env,
         ASPNETCORE_ENVIRONMENT: 'Development',
         AGG_DEV_LOGIN: '1',
-        ENABLE_PASSWORD: '1',
+        ...AUTH_ENV,
         AGG_DB_DIR: dbDir,
         AGG_MASTER_KEY: MASTER_KEY,
       },

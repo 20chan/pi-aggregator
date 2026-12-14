@@ -15,6 +15,11 @@ public static class UserCli {
       return 2;
     }
 
+    if (Env.AUTH_USERNAME != null && Password.Sub(username) == Password.Sub(Env.AUTH_USERNAME)) {
+      Console.Error.WriteLine($"{username}'s password is set by AUTH_PASSWORD; change it there and restart");
+      return 1;
+    }
+
     var password = ReadPassword("password: ");
     if (!Console.IsInputRedirected && ReadPassword("again: ") != password) {
       Console.Error.WriteLine("passwords differ");

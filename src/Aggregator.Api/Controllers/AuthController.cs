@@ -14,16 +14,16 @@ public class AuthController(IWebHostEnvironment environment): Controller {
   // Login methods for the login page, and the public URL for the pairing instructions.
   [HttpGet("auth/config")]
   public IActionResult Config() =>
-    Ok(new { oidc = Env.ENABLE_OIDC, password = Env.ENABLE_PASSWORD, dev = DevLogin, baseUrl = Env.BASE_URL });
+    Ok(new { oidc = Env.ENABLE_AUTH_OAUTH, password = Env.ENABLE_AUTH_PASSWORD, dev = DevLogin, baseUrl = Env.BASE_URL });
 
   // Where a 401 sends the browser: straight to the provider when OIDC is the only way in.
   [HttpGet("auth/login")]
   public IActionResult Login([FromQuery] string? redirect) {
     var target = LocalOnly(redirect);
-    if (Env.ENABLE_OIDC && !Env.ENABLE_PASSWORD && !DevLogin) {
+    if (Env.ENABLE_AUTH_OAUTH && !Env.ENABLE_AUTH_PASSWORD && !DevLogin) {
       return Challenge(new AuthenticationProperties { RedirectUri = target }, Auth.OidcScheme);
     }
-    if (!Env.ENABLE_OIDC && !Env.ENABLE_PASSWORD) {
+    if (!Env.ENABLE_AUTH_OAUTH && !Env.ENABLE_AUTH_PASSWORD) {
       return Redirect($"/api/auth/dev-login?redirect={Uri.EscapeDataString(target)}");
     }
     return Redirect($"/login?redirect={Uri.EscapeDataString(target)}");
@@ -31,7 +31,7 @@ public class AuthController(IWebHostEnvironment environment): Controller {
 
   [HttpGet("auth/oidc")]
   public IActionResult Oidc([FromQuery] string? redirect) {
-    if (!Env.ENABLE_OIDC) {
+    if (!Env.ENABLE_AUTH_OAUTH) {
       return NotFound();
     }
     return Challenge(new AuthenticationProperties { RedirectUri = LocalOnly(redirect) }, Auth.OidcScheme);
@@ -42,7 +42,7 @@ public class AuthController(IWebHostEnvironment environment): Controller {
   [EnableRateLimiting("login")]
   [HttpPost("auth/password")]
   public async Task<IActionResult> PasswordLoginPost([FromBody] PasswordLogin req) {
-    if (!Env.ENABLE_PASSWORD) {
+    if (!Env.ENABLE_AUTH_PASSWORD) {
       return NotFound();
     }
 
@@ -84,7 +84,8 @@ public class AuthController(IWebHostEnvironment environment): Controller {
     }
 
     var u = user.Value;
-    var password = await Aggregator.User.GetPasswordHash(u.id) != null;
+    // Whether the settings page offers a password change.
+    var password = await Aggregator.User.GetPasswordHash(u.id) != null && !Auth.IsEnvUser(u);
     return Ok(new { u.id, u.name, u.email, u.retentionDays, password });
   }
 
@@ -98,6 +99,9 @@ public class AuthController(IWebHostEnvironment environment): Controller {
     var hash = await Aggregator.User.GetPasswordHash(id);
     if (hash == null) {
       return NotFound(new { error = "this account logs in with OIDC" });
+    }
+    if (await Aggregator.User.Get(id) is { } user && Auth.IsEnvUser(user)) {
+      return Conflict(new { error = "this password is set by AUTH_PASSWORD on the server" });
     }
     if (req.current.Length > Password.MAX_LENGTH || !Password.Verify(req.current, hash)) {
       return BadRequest(new { error = "current password is wrong" });

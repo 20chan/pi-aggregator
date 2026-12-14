@@ -24,11 +24,13 @@ services:
     environment:
       AGG_MASTER_KEY: ${AGG_MASTER_KEY:?set AGG_MASTER_KEY in .env (openssl rand -base64 32)}
       # The server refuses to start without a login method; see .env.example.
-      ENABLE_PASSWORD: ${ENABLE_PASSWORD:-}
-      ENABLE_OIDC: ${ENABLE_OIDC:-}
+      ENABLE_AUTH_PASSWORD: ${ENABLE_AUTH_PASSWORD:-}
+      AUTH_USERNAME: ${AUTH_USERNAME:-}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:-}
+      ENABLE_AUTH_OAUTH: ${ENABLE_AUTH_OAUTH:-}
       AUTH_AUTHORITY: ${AUTH_AUTHORITY:-}
-      AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:-}
-      AUTH_CLIENT_SECRET: ${AUTH_CLIENT_SECRET:-}
+      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-}
+      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
       BASE_URL: ${BASE_URL:-}
       AGG_VAPID_SUBJECT: ${AGG_VAPID_SUBJECT:-mailto:admin@localhost}
       # Requests arrive from the web container on this network.

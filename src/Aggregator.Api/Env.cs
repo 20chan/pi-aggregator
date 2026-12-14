@@ -4,16 +4,19 @@ public static class Env {
   public static readonly string DB_DIR = Get("AGG_DB_DIR") ?? "../../db";
   public static readonly string? MASTER_KEY = Get("AGG_MASTER_KEY");
 
-  public static readonly bool ENABLE_OIDC = Flag("ENABLE_OIDC");
-  public static readonly bool ENABLE_PASSWORD = Flag("ENABLE_PASSWORD");
+  public static readonly bool ENABLE_AUTH_OAUTH = Flag("ENABLE_AUTH_OAUTH");
+  public static readonly bool ENABLE_AUTH_PASSWORD = Flag("ENABLE_AUTH_PASSWORD");
+  // An account kept in sync with these at every start (see Auth.SyncEnvUser).
+  public static readonly string? AUTH_USERNAME = Get("AUTH_USERNAME");
+  public static readonly string? AUTH_PASSWORD = Get("AUTH_PASSWORD");
 
   // Public origin, e.g. "https://agg.example.com": the OIDC redirect URI and the URL hosts pair with.
   // Unset: taken from the request (X-Forwarded-* from trusted proxies).
   public static readonly string? BASE_URL = Get("BASE_URL")?.TrimEnd('/');
 
   public static readonly string AUTH_AUTHORITY = Get("AUTH_AUTHORITY") ?? "";
-  public static readonly string AUTH_CLIENT_ID = Get("AUTH_CLIENT_ID") ?? "";
-  public static readonly string AUTH_CLIENT_SECRET = Get("AUTH_CLIENT_SECRET") ?? "";
+  public static readonly string OAUTH_CLIENT_ID = Get("OAUTH_CLIENT_ID") ?? "";
+  public static readonly string OAUTH_CLIENT_SECRET = Get("OAUTH_CLIENT_SECRET") ?? "";
 
   // CIDRs whose X-Forwarded-* headers are trusted, e.g. "172.16.0.0/12" for a proxy on a docker network.
   public static readonly string[] TRUSTED_PROXIES = (Get("AGG_TRUSTED_PROXIES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

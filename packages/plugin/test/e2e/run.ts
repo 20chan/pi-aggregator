@@ -1245,6 +1245,30 @@ try {
         '/api/sessions',
       );
       assert.ok(shared.some((s) => s.access === 'read'));
+
+      // AUTH_USERNAME / AUTH_PASSWORD: created at startup, password owned by the environment.
+      const adminLogin = await login('admin', 'admin-password');
+      assert.equal(adminLogin.status, 204);
+      const admin = new Web(server.url);
+      admin.cookie = (adminLogin.headers.get('set-cookie') ?? '').split(';')[0];
+      assert.equal(
+        (await admin.req<{ password: boolean }>('GET', '/api/me')).password,
+        false,
+      );
+      await assert.rejects(
+        admin.req('PUT', '/api/me/password', {
+          current: 'admin-password',
+          next: 'something-else',
+        }),
+        /409/,
+      );
+      const cliAdmin = serverCli(
+        server.dbDir,
+        ['user', 'set-password', 'admin'],
+        'something-else\n',
+      );
+      assert.equal(cliAdmin.status, 1, cliAdmin.stderr);
+      assert.equal((await login('admin', 'admin-password')).status, 204);
     },
   );
 } finally {
