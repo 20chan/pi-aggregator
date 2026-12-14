@@ -150,7 +150,9 @@ class HostDaemon {
         return null;
       }
       default:
-        throw new Error(`unsupported command ${message.type}`);
+        throw new Error(
+          `this pi-agg host predates "${message.type}"; restart it to load the update`,
+        );
     }
   }
 
