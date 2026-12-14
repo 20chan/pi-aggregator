@@ -27,12 +27,14 @@ class Runtime {
   readonly children: ChildTailer | null;
   private interval: NodeJS.Timeout;
   private readonly ctx: ExtensionContext;
+  private readonly pi: ExtensionAPI;
   /** The daemon's pi runs this session; this one is a stale copy until `/agg attach`. */
   background = false;
   private attachDone: ((error: string | null) => void) | null = null;
 
   constructor(pi: ExtensionAPI, ctx: ExtensionContext, config: Config) {
     this.ctx = ctx;
+    this.pi = pi;
     this.connection = new Connection({
       config,
       piVersion: VERSION,
@@ -90,9 +92,11 @@ class Runtime {
       if (message.sessionId === this.mirror.sessionId && !this.background) {
         this.background = true;
         this.ctx.ui.setWidget('agg-background', [
-          '⚠ This session is running in the background (started from the web). This terminal shows it',
-          '  as of when it opened and does not update. /agg attach continues it here once that run ends.',
+          '⏳ This session is running in the background (started from the web). This terminal takes it',
+          '  over when that run ends; stop it on the web to take over now.',
         ]);
+        // Only a command handler may reload the session, so the plugin runs its own command.
+        this.pi.sendUserMessage('/agg attach', { expandPromptTemplates: true });
       }
       return;
     }
@@ -229,10 +233,6 @@ export default function aggregator(pi: ExtensionAPI) {
             ctx.ui.notify('This session is not running anywhere else.', 'info');
             return;
           }
-          ctx.ui.notify(
-            'Waiting for the background run to finish (stop it on the web to take over sooner)…',
-            'info',
-          );
           const error = await runtime.attach();
           const file = ctx.sessionManager.getSessionFile();
           if (error || !file) {
@@ -285,7 +285,7 @@ export default function aggregator(pi: ExtensionAPI) {
     // Typing into the stale copy would write a second branch into the same session file.
     if (runtime?.background && event.source !== 'extension') {
       ctx.ui.notify(
-        'Not sent: this session is running in the background. Run /agg attach first.',
+        'Not sent: this terminal takes the session over when the background run ends.',
         'warning',
       );
       return { action: 'handled' as const };

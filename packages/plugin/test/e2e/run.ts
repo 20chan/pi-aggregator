@@ -1159,7 +1159,7 @@ try {
     },
   );
   await step(
-    'a terminal pi opened on a session the daemon runs takes it over with /agg attach',
+    'a terminal pi opened on a session the daemon runs takes it over when the run ends',
     async () => {
       // While it is offline: running sessions are not in the resumable list.
       const list = await web.req<{ file: string; id: string }[]>(
@@ -1191,7 +1191,6 @@ try {
           'stale copy must not run',
         );
 
-        await terminal.request({ type: 'prompt', message: '/agg attach' });
         await waitFor(
           'terminal took over',
           async () => {
