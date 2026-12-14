@@ -41,11 +41,15 @@ Every pi you start on that machine now shows up in the web app.
 ### Headless sessions (optional)
 
 To start, resume and stop sessions from the web (and answer extension dialogs there), keep
-the host daemon running on the machine:
+the host daemon running on the machine, from the repo clone:
 
 ```sh
-node ~/pi-aggregator/packages/plugin/dist/host.js host
+pnpm --filter pi-aggregator host                 # runs packages/plugin/src/host.ts via tsx
+pnpm --filter pi-aggregator host -- --model x/y  # anything after -- is passed to every pi it starts
 ```
+
+It uses the host token from `/agg login`, so pair the machine first. Without the repo
+(e.g. from the npm package), `pi-agg host` / `node dist/host.js host` does the same.
 
 As a systemd user service (`~/.config/systemd/user/pi-agg.service`):
 
@@ -54,9 +58,10 @@ As a systemd user service (`~/.config/systemd/user/pi-agg.service`):
 Description=pi-aggregator host daemon
 
 [Service]
-ExecStart=/usr/bin/env node %h/pi-aggregator/packages/plugin/dist/host.js host
+WorkingDirectory=%h/pi-aggregator
+ExecStart=/usr/bin/env pnpm --filter pi-aggregator host
 Restart=on-failure
-# pi and node must be on PATH, or set PI_AGG_PI_BIN=/path/to/pi
+# pi, node and pnpm must be on PATH, or set PI_AGG_PI_BIN=/path/to/pi
 Environment=PATH=%h/.pi/agent/bin:%h/.local/bin:/usr/local/bin:/usr/bin
 
 [Install]

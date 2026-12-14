@@ -353,6 +353,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M5 · `pnpm --filter pi-aggregator host` runs the daemon from a clone via tsx (no build step); README and systemd unit use it.
 - 2026-12-14 · deploy · Split into `web` (Caddy + SPA) and `backend` images in compose (D26). Checked through Caddy: SPA fallback + cache headers, https redirect URI across two proxy hops, pi WebSocket, live SSE deltas, login + data surviving a backend restart.
 - 2026-12-14 · deploy · Dockerfile + docker-compose.yml + .env.example. Fixed two things only a container exposed: login keys not persisted, forwarded headers untrusted from the docker gateway. Checked in the container: SPA, https redirect URI behind a proxy, host pi mirroring, data and login surviving a restart.
 - 2026-12-14 · M0 · Fixed OIDC callback: `form_post` would have been blocked by the CSRF check, now `query`; failed/expired callbacks give a 400 page instead of 500. Checked against auth.example.com discovery with a placeholder client.
