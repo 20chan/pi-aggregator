@@ -32,8 +32,9 @@ public static class Revive {
 
     var resumable = await daemon.Request(new JsonObject { ["type"] = "listResumable" });
     var file = resumable.EnumerateArray()
-      .FirstOrDefault(s => s.GetProperty("id").GetString() == session.id)
-      .TryGetProperty("file", out var f) ? f.GetString() : null;
+      .Where(s => s.GetProperty("id").GetString() == session.id)
+      .Select(s => s.GetProperty("file").GetString())
+      .FirstOrDefault();
     if (file == null) {
       throw new HttpError(409, $"the session file is no longer on {host.name}");
     }

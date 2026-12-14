@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readSession, scanSession } from '../src/sessions.ts';
+import { findPi, readSession, scanSession } from '../src/sessions.ts';
 
 const line = (o: unknown) => `${JSON.stringify(o)}\n`;
 const message = (id: string, role: string, content: unknown) =>
@@ -90,4 +90,18 @@ test('read: metadata, sanitized entries, leaf = last entry', async () => {
     entries.map((e) => e.id),
     ['m', 'u'],
   );
+});
+
+test('findPi skips node_modules/.bin (pnpm puts the dev dependency first)', () => {
+  const path = [
+    '/repo/packages/plugin/node_modules/.bin',
+    '/repo/node_modules/.bin',
+    '/home/u/.pi/agent/bin',
+    '/usr/bin',
+  ].join(':');
+  const exists = (file: string) =>
+    file.endsWith('/node_modules/.bin/pi') ||
+    file === '/home/u/.pi/agent/bin/pi';
+  assert.equal(findPi(path, exists), '/home/u/.pi/agent/bin/pi');
+  assert.equal(findPi('/repo/node_modules/.bin', exists), 'pi');
 });

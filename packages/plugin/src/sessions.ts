@@ -1,6 +1,6 @@
-import { createReadStream } from 'node:fs';
+import { accessSync, constants, createReadStream, statSync } from 'node:fs';
 import { readdir, readFile, readlink } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { basename, delimiter, join, sep } from 'node:path';
 import {
   type ImportedSession,
   MAX_FRAME_BYTES,
@@ -9,6 +9,34 @@ import {
 } from '@pi-aggregator/protocol';
 import { firstUserText } from './mirror.ts';
 import { sanitizeEntry } from './sanitize.ts';
+
+/**
+ * The first `pi` on PATH outside node_modules. Run through pnpm, PATH starts with this repo's
+ * node_modules/.bin, whose pi is the dev dependency: a different version from the user's install,
+ * which their extensions may not work with.
+ */
+export function findPi(
+  pathEnv: string,
+  isExecutable = (file: string) => {
+    try {
+      accessSync(file, constants.X_OK);
+      return statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  },
+) {
+  for (const dir of pathEnv.split(delimiter)) {
+    if (
+      dir &&
+      !dir.split(sep).includes('node_modules') &&
+      isExecutable(join(dir, 'pi'))
+    ) {
+      return join(dir, 'pi');
+    }
+  }
+  return 'pi';
+}
 
 export type Scan = Omit<ResumableSession, 'file' | 'modifiedAt'>;
 

@@ -15,6 +15,7 @@ import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
 import { RpcProcess, type RpcRecord } from './rpc.ts';
 import {
+  findPi,
   piProcessesIn,
   readSession,
   type Scan,
@@ -25,7 +26,7 @@ const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
 Keeps a connection to the aggregator so the web can start, resume and stop
 headless pi sessions on this machine. Pair first with /agg login inside pi.
-Env: PI_AGG_PI_BIN (default: pi).`;
+Env: PI_AGG_PI_BIN (default: the first pi on PATH outside node_modules).`;
 
 const DIALOGS = new Set(['select', 'confirm', 'input', 'editor']);
 
@@ -55,7 +56,8 @@ class HostDaemon {
     connection: (daemon: HostDaemon) => Connection,
     piArgs: string[],
   ) {
-    this.piBin = process.env.PI_AGG_PI_BIN ?? 'pi';
+    this.piBin = process.env.PI_AGG_PI_BIN ?? findPi(process.env.PATH ?? '');
+    console.log(`[pi-agg] starts ${this.piBin}`);
     this.piArgs = piArgs;
     this.connection = connection(this);
   }

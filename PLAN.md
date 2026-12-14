@@ -365,6 +365,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D35 | No personal domains or paths in the repo or its history; the OIDC issuer comes only from `AUTH_AUTHORITY` | The repo is public; the deployment keeps its issuer in the gitignored `.env` |
 | D36 | Login methods are opt-in (`ENABLE_AUTH_OAUTH` with `OAUTH_CLIENT_*`, `ENABLE_AUTH_PASSWORD`); password accounts come from `AUTH_USERNAME`/`AUTH_PASSWORD` (admin, synced at start, password owned by env) or the server CLI (`user set-password`), PBKDF2-SHA256 600k from the stdlib; `BASE_URL` (origin only) fixes the OIDC redirect URI and pairing URL | Self-hosters without an IdP; no open sign-up; no new dependency; subpath hosting would need router/proxy/service-worker changes |
 | D37 | Roles `admin` / `member`, read from the db per request (not the cookie). Admin = the `AUTH_USERNAME` account, or `OAUTH_ROLE_CLAIM` at each OAuth login, or set on the admin page; with no admin, the next login becomes one (migration: the oldest user). Members are disabled, not deleted; disabling rejects the cookie, cuts SSE within a heartbeat and refuses host tokens. Admins can't act on themselves. Login throttling counts only failures | Team use needs member management; disable is reversible and destroys nothing; a role in the cookie would outlive a demotion |
+| D38 | The host daemon starts the first `pi` on PATH outside `node_modules` (or `PI_AGG_PI_BIN`) | Under pnpm, PATH starts with the repo's dev-dependency pi (a different version); the user's extensions (e.g. pi-claude-bridge) broke on it |
 | D38 | No resume button: the composer always shows (except read access and subagents), and a prompt to an offline session starts pi on it through the host daemon server-side (`Revive`), then delivers. Concurrent prompts share one start. Drive-share users can revive too | A drive user can already make the agent run anything on the host; one path for every client; two pi on one session file diverge |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
@@ -374,6 +375,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M5 · Daemon started the repo's dev pi 1.10 instead of the installed 1.4 (pnpm PATH) → claude-bridge "prompt-capture" errors on web prompts; now skips node_modules/.bin and logs the pi it uses. Revive: missing session file gives 409, not 500.
 - 2026-12-14 · M5 · Resume button removed; composer always shown; prompting an offline session revives it via the daemon (one start for concurrent prompts, "start pi anyway" on MAYBE_OPEN). e2e step added.
 - 2026-12-14 · docs · README rewritten: what it is, features, how it works, quick start (hosting + connecting machines), login/roles, commands, hosting, config, development.
 
