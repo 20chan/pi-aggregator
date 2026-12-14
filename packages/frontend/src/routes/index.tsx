@@ -3,6 +3,7 @@ import { useQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import type { SortingState } from '@tanstack/react-table';
 import { useState, useSyncExternalStore } from 'react';
+import { PaneDivider, usePaneWidth } from '#/components/PaneDivider';
 import {
   hostsQueryOptions,
   resumableQueryOptions,
@@ -86,6 +87,10 @@ function RouteComponent() {
     () => localStorage.getItem(RAIL_KEY) !== '0',
   );
   const [sheet, setSheet] = useState(false);
+  const [paneWidth, setPaneWidth, resetPaneWidth] = usePaneWidth(
+    'filters',
+    240,
+  );
   const wide = useSyncExternalStore(subscribeWide, () => WIDE.matches);
   const toggleFilters = () => {
     if (wide) {
@@ -178,9 +183,10 @@ function RouteComponent() {
         />
       </FilterBar>
       <div
+        style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
         className={
           rail
-            ? 'xl:grid xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-(--layout-gap) xl:items-start'
+            ? 'xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)] xl:items-start'
             : ''
         }
       >
@@ -188,6 +194,15 @@ function RouteComponent() {
           <aside className="max-xl:hidden sticky top-[calc(var(--header-height)+var(--layout-padding))] max-h-[calc(100dvh-var(--header-height)-2*var(--layout-padding))] overflow-y-auto">
             {panel(toggleFilters)}
           </aside>
+        )}
+        {rail && (
+          <PaneDivider
+            label="resize filters"
+            width={paneWidth}
+            onResize={setPaneWidth}
+            onReset={resetPaneWidth}
+            className="max-xl:hidden"
+          />
         )}
         <div className="min-w-0">
           <SessionTable

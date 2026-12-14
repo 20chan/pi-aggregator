@@ -2,6 +2,7 @@ import { Page } from '@pi-aggregator/design/layouts';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useMemo } from 'react';
+import { PaneDivider, usePaneWidth } from '#/components/PaneDivider';
 import { sessionQueryOptions } from '#/components/queries';
 import {
   AccessContext,
@@ -38,6 +39,10 @@ function RouteComponent() {
   const stream = useSessionStream(hostId, sessionId);
   const base = sessionPath(hostId, sessionId);
   const canDrive = summary.access !== 'read';
+  const [paneWidth, setPaneWidth, resetPaneWidth] = usePaneWidth(
+    'prompts',
+    256,
+  );
   const forkable = canDrive && stream.state?.daemon && stream.state.connected;
   const branch = useActiveBranch(stream);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the stream mutates; version marks changes
@@ -64,14 +69,17 @@ function RouteComponent() {
     <SessionBaseContext value={base}>
       <AccessContext value={summary.access}>
         <ForkContext value={forkable ? hostId : null}>
-          <Page className="pb-0 xl:grid xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-x-4 xl:content-start">
+          <Page
+            style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
+            className="pb-0 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)] xl:content-start"
+          >
             <SessionBar
               summary={summary}
               state={stream.state}
               open={stream.open}
               base={base}
               access={summary.access}
-              className="xl:col-span-2"
+              className="xl:col-span-3"
             />
             <aside className="hidden xl:block">
               <div className="sticky top-[calc(var(--header-height)+var(--session-bar-height))] max-h-[calc(100dvh-var(--header-height)-var(--session-bar-height))] overflow-y-auto pb-2">
@@ -81,6 +89,13 @@ function RouteComponent() {
                 <PromptList prompts={prompts} busy={busy} load={loadPrompt} />
               </div>
             </aside>
+            <PaneDivider
+              label="resize prompt list"
+              width={paneWidth}
+              onResize={setPaneWidth}
+              onReset={resetPaneWidth}
+              className="max-xl:hidden"
+            />
             <div className="flex flex-col min-h-[calc(100dvh-var(--header-height)-var(--layout-padding))] min-w-0">
               <div className="flex-1">
                 <Transcript stream={stream} branch={branch} prompts={prompts} />
