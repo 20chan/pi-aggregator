@@ -111,6 +111,7 @@ export function SessionBar({
   const waiting = s.live?.waitingUi;
   const [editing, setEditing] = useState(false);
   const [details, setDetails] = useState(false);
+  const [renamingInPanel, setRenamingInPanel] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const canRename = access !== 'read';
   const drivable = Boolean(s.connected && !s.readOnly && access !== 'read');
@@ -161,7 +162,7 @@ export function SessionBar({
                 type="button"
                 aria-label="rename session"
                 title="rename (same as /name in pi)"
-                className="shrink-0 text-muted hover:text-fg cursor-pointer"
+                className="max-sm:hidden shrink-0 text-muted hover:text-fg cursor-pointer"
                 onClick={() => setEditing(true)}
               >
                 <Pencil size={14} />
@@ -183,7 +184,11 @@ export function SessionBar({
                 <WifiOff size={14} />
               </span>
             )}
-            {drivable && <ModelChip base={base} model={s.model} />}
+            {drivable && (
+              <span className="max-sm:hidden shrink-0">
+                <ModelChip base={base} model={s.model} />
+              </span>
+            )}
             <button
               type="button"
               aria-label="session details"
@@ -199,6 +204,31 @@ export function SessionBar({
       </div>
       {details && (
         <div className="absolute inset-x-0 top-full z-10 bg-bg border border-fg p-2 space-y-2 text-sm max-h-[70dvh] overflow-y-auto shadow-[0_4px_12px_rgb(0_0_0/0.2)]">
+          {renamingInPanel ? (
+            <NameEditor
+              base={base}
+              name={s.name ?? ''}
+              onDone={() => setRenamingInPanel(false)}
+            />
+          ) : (
+            <div className="flex flex-row items-center gap-2 min-w-0">
+              <span className="text-muted shrink-0">name</span>
+              <span
+                className={`min-w-0 break-words ${s.name ? 'font-bold' : 'text-muted'}`}
+              >
+                {s.name ?? 'none (showing the first prompt)'}
+              </span>
+              {canRename && (
+                <button
+                  type="button"
+                  className={`${buttonClass} shrink-0 ml-auto`}
+                  onClick={() => setRenamingInPanel(true)}
+                >
+                  rename
+                </button>
+              )}
+            </div>
+          )}
           <div className="text-muted flex flex-row flex-wrap gap-x-3">
             <span>{summary.hostName}</span>
             <span className="break-all">{s.cwd}</span>
