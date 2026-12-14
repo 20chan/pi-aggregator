@@ -36,10 +36,20 @@ export interface SessionInfo {
   readOnly?: boolean;
 }
 
+export interface QueuedPrompt {
+  mode: 'steer' | 'followUp';
+  text: string;
+}
+
 export interface LiveState {
   busy: boolean;
-  /** pi's own steer/follow-up queue (terminal input) is not empty. */
+  /** pi's steer/follow-up queue is not empty. */
   pending: boolean;
+  /**
+   * pi's queue, the same one its TUI shows. Reconstructed by the plugin from input and delivery
+   * events (extensions can't read it directly), so treat it as a display, not a source of truth.
+   */
+  queue?: QueuedPrompt[];
   /** pi waits on a dialog only the terminal (or the host daemon) can answer. */
   waitingUi: { kind: string; title?: string } | null;
 }
@@ -129,8 +139,17 @@ export type ServerMessage =
   | { type: 'listResumable'; reqId: string }
   /** Result data: `ImportedSession`. */
   | { type: 'readSession'; reqId: string; file: string }
-  | { type: 'spawn'; reqId: string; cwd: string; sessionFile?: string }
+  /** `force` skips the check for another pi process that may have the session open. */
+  | {
+      type: 'spawn';
+      reqId: string;
+      cwd: string;
+      sessionFile?: string;
+      force?: boolean;
+    }
   | { type: 'stop'; reqId: string; sessionId: string }
+  /** Daemon sessions only (RPC `clear_queue`). Result data: `{ steering: string[]; followUp: string[] }`. */
+  | { type: 'clearQueue'; reqId: string; sessionId: string }
   | { type: 'fork'; reqId: string; sessionId: string; entryId: string }
   | {
       type: 'ui_response';
@@ -179,6 +198,9 @@ export interface ImportedSession {
   session: SessionInfo;
   entries: PiEntry[];
 }
+
+/** In a spawn error: another pi may have the session open; the web offers to resume with `force`. */
+export const MAYBE_OPEN = 'may have this session open';
 
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
 export const MAX_READ_FILE_BYTES = 20 * 1024 * 1024;

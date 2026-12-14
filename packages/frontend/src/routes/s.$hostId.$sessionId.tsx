@@ -9,7 +9,6 @@ import {
   ForkContext,
   PromptDrawer,
   PromptList,
-  QueuePanel,
   ResumeButton,
   SessionBaseContext,
   SessionControls,
@@ -83,12 +82,10 @@ function RouteComponent() {
                 {stream.state && !stream.state.connected && (
                   <ResumeButton summary={summary} />
                 )}
-                <QueuePanel base={base} queue={stream.queue} />
                 <Composer
                   key={base}
                   base={base}
                   state={stream.state}
-                  queueLength={stream.queue.length}
                   access={summary.access}
                 />
               </div>

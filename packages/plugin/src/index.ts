@@ -214,7 +214,12 @@ export default function aggregator(pi: ExtensionAPI) {
   pi.on('agent_end', tick);
   pi.on('agent_settled', tick);
   pi.on('turn_end', tick);
-  pi.on('input', tick);
+  pi.on('input', (event) =>
+    runtime?.mirror.onInput(event.text, event.streamingBehavior),
+  );
+  pi.on('message_start', (event) =>
+    runtime?.mirror.onMessageStart(event.message),
+  );
   pi.on('session_compact', tick);
   pi.on('session_tree', tick);
   pi.on('session_info_changed', tick);

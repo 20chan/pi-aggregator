@@ -11,12 +11,7 @@ public static class Notifier {
     if (previous.waitingUi == null && live.state.waitingUi != null) {
       Send(live, "needs input", live.state.waitingUi.title ?? label, logger);
     } else if (previous.busy && !live.state.busy && !live.state.pending) {
-      _ = Task.Run(async () => {
-        // A queued prompt is about to start; the run isn't really over.
-        if ((await QueueItem.List(live.userId, live.info.id)).Length == 0) {
-          Send(live, "done", label, logger);
-        }
-      });
+      Send(live, "done", label, logger);
     }
   }
 

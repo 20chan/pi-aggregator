@@ -64,7 +64,6 @@ public class SessionController: Controller {
       }
       var live = HostHub.Get(host.userId, session.id);
       await Sockets.Events.Write(HttpContext, new SseEvent("state", HostHub.StateJson(live, live?.info ?? session).ToJsonString()));
-      await Sockets.Events.Write(HttpContext, new SseEvent("queue", QueueDispatcher.QueueJson(await QueueItem.List(host.userId, session.id))));
       await Response.Body.FlushAsync();
 
       // Entries published while the backlog was read would otherwise arrive twice.
@@ -94,9 +93,11 @@ public class SessionController: Controller {
     }
   }
 
-  public record PromptRequest(string text, string[]? artifactIds, [Required] string mode);
+  public record PromptRequest(string text, string[]? artifactIds, [Required] string deliverAs);
 
-  // mode "now": start, or steer into the running turn. mode "queue": start if idle, else wait in the editable queue.
+  // Same as typing in pi: idle starts a run; while busy "steer" lands after the current turn's tool
+  // calls and "followUp" when the agent is done. Either way it goes into pi's own queue, which the
+  // terminal shows too.
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/prompt")]
   public async Task<IActionResult> Prompt(string hostId, string sessionId, [FromBody] PromptRequest req) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
@@ -104,84 +105,59 @@ public class SessionController: Controller {
     if (req.text.Trim().Length == 0 && artifactIds.Length == 0) {
       return BadRequest(new { error = "empty prompt" });
     }
+    if (req.deliverAs is not ("steer" or "followUp")) {
+      return BadRequest(new { error = "deliverAs must be steer or followUp" });
+    }
     var live = HostHub.RequireDrivable(host.userId, session.id);
-    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"prompt.{req.mode}");
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"prompt.{req.deliverAs}");
 
-    var queueEmpty = (await QueueItem.List(host.userId, session.id)).Length == 0;
-    switch (req.mode) {
-      case "now":
-        var result = await QueueDispatcher.SendPrompt(live, req.text, artifactIds, live.state.busy ? "steer" : null);
-        return Content(result.ValueKind == JsonValueKind.Undefined ? "null" : result.GetRawText(), "application/json");
-      case "queue":
-        if (queueEmpty && QueueDispatcher.Idle(live)) {
-          live.dispatching = true;
-          try {
-            await QueueDispatcher.SendPrompt(live, req.text, artifactIds, null);
-          } catch {
-            live.dispatching = false;
-            throw;
-          }
-          return Ok(new { delivered = "started" });
-        }
-        var item = await QueueItem.Add(host.userId, session.id, req.text, artifactIds);
-        await QueueDispatcher.PublishQueue(host.userId, session.id);
-        return Ok(new { delivered = "queued", item.id });
-      default:
-        return BadRequest(new { error = "mode must be now or queue" });
+    var content = new JsonArray();
+    if (req.text.Length > 0) {
+      content.Add(new JsonObject { ["type"] = "text", ["text"] = req.text });
     }
-  }
-
-  [HttpGet("hosts/{hostId}/sessions/{sessionId}/queue")]
-  public async Task<IActionResult> Queue(string hostId, string sessionId) {
-    var (host, session) = await Resolve(hostId, sessionId);
-    return Content(QueueDispatcher.QueueJson(await QueueItem.List(host.userId, session.id)), "application/json");
-  }
-
-  public record QueueEditRequest([Required] string text);
-
-  [HttpPut("hosts/{hostId}/sessions/{sessionId}/queue/{itemId}")]
-  public async Task<IActionResult> EditQueueItem(string hostId, string sessionId, string itemId, [FromBody] QueueEditRequest req) {
-    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
-    if (!await QueueItem.UpdateText(host.userId, session.id, itemId, req.text)) {
-      return NotFound(new { error = "already sent or removed" });
+    foreach (var artifactId in artifactIds) {
+      var artifact = await Artifact.Read(host.userId, artifactId);
+      if (artifact != null && artifact.Value.sessionId == session.id) {
+        content.Add(new JsonObject {
+          ["type"] = "image",
+          ["mimeType"] = artifact.Value.mime,
+          ["data"] = Convert.ToBase64String(artifact.Value.data),
+        });
+      }
     }
-    await QueueDispatcher.PublishQueue(host.userId, session.id);
-    return NoContent();
+    var result = await live.connection.Request(new JsonObject {
+      ["type"] = "prompt",
+      ["sessionId"] = session.id,
+      ["content"] = content,
+      ["deliverAs"] = req.deliverAs,
+    });
+    return Content(result.ValueKind == JsonValueKind.Undefined ? "null" : result.GetRawText(), "application/json");
   }
 
-  [HttpDelete("hosts/{hostId}/sessions/{sessionId}/queue/{itemId}")]
-  public async Task<IActionResult> DeleteQueueItem(string hostId, string sessionId, string itemId) {
+  // Like the TUI's dequeue: pi drops its queued prompts and returns them for editing. Daemon sessions only.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/queue/restore")]
+  public async Task<IActionResult> RestoreQueue(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
-    if (!await QueueItem.Delete(host.userId, session.id, itemId)) {
-      return NotFound(new { error = "already sent or removed" });
-    }
-    await QueueDispatcher.PublishQueue(host.userId, session.id);
-    return NoContent();
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "queue.restore");
+    var restored = await RequireManaged(host, session).Request(new JsonObject { ["type"] = "clearQueue", ["sessionId"] = session.id });
+    return Content(restored.GetRawText(), "application/json");
   }
 
-  public record ReorderRequest([Required] string[] ids);
+  public record AbortRequest(bool restoreQueue = false);
 
-  [HttpPost("hosts/{hostId}/sessions/{sessionId}/queue/reorder")]
-  public async Task<IActionResult> ReorderQueue(string hostId, string sessionId, [FromBody] ReorderRequest req) {
-    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
-    await QueueItem.Reorder(host.userId, session.id, req.ids);
-    await QueueDispatcher.PublishQueue(host.userId, session.id);
-    return NoContent();
-  }
-
-  public record AbortRequest(bool clearQueue = false);
-
+  // restoreQueue: like Esc in pi's TUI, take the queued prompts back (returned for the composer) before
+  // aborting; otherwise pi runs them after the abort. Only daemon sessions can (pi's RPC clear_queue).
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/abort")]
   public async Task<IActionResult> Abort(string hostId, string sessionId, [FromBody] AbortRequest req) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
-    if (req.clearQueue) {
-      await QueueItem.Clear(host.userId, session.id);
-      await QueueDispatcher.PublishQueue(host.userId, session.id);
-    }
     var live = HostHub.RequireDrivable(host.userId, session.id);
-    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, req.clearQueue ? "abort.clear" : "abort");
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, req.restoreQueue ? "abort.restore" : "abort");
+    JsonElement? restored = null;
+    if (req.restoreQueue && live.connection.managedBy != null) {
+      restored = await RequireManaged(host, session).Request(new JsonObject { ["type"] = "clearQueue", ["sessionId"] = session.id });
+    }
     await live.connection.Request(new JsonObject { ["type"] = "abort", ["sessionId"] = session.id });
-    return NoContent();
+    return Content(restored?.GetRawText() ?? "null", "application/json");
   }
 
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/compact")]

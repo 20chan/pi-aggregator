@@ -3,17 +3,23 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type {
-  ResumableSession,
-  ServerMessage,
-  SpawnResult,
-  UiRequest,
-  UiResponse,
+import {
+  MAYBE_OPEN,
+  type ResumableSession,
+  type ServerMessage,
+  type SpawnResult,
+  type UiRequest,
+  type UiResponse,
 } from '@pi-aggregator/protocol';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
 import { RpcProcess, type RpcRecord } from './rpc.ts';
-import { readSession, type Scan, scanSession } from './sessions.ts';
+import {
+  piProcessesIn,
+  readSession,
+  type Scan,
+  scanSession,
+} from './sessions.ts';
 
 const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
@@ -105,7 +111,15 @@ class HostDaemon {
       case 'readSession':
         return await readSession(this.sessionFile(message.file));
       case 'spawn':
-        return await this.spawn(message.cwd, message.sessionFile);
+        return await this.spawn(
+          message.cwd,
+          message.sessionFile,
+          message.force,
+        );
+      case 'clearQueue':
+        return await this.find(message.sessionId).rpc.request({
+          type: 'clear_queue',
+        });
       case 'stop': {
         const m = this.find(message.sessionId);
         this.managed.delete(m);
@@ -166,6 +180,7 @@ class HostDaemon {
   private async spawn(
     cwdInput: string,
     sessionFile?: string,
+    force = false,
   ): Promise<SpawnResult> {
     const cwd = resolve(
       cwdInput.startsWith('~/') ? join(homedir(), cwdInput.slice(2)) : cwdInput,
@@ -180,6 +195,15 @@ class HostDaemon {
       for (const m of this.managed) {
         if (m.sessionFile === sessionFile) {
           return { sessionId: m.sessionId };
+        }
+      }
+      if (!force) {
+        const own = new Set([...this.managed].map((m) => m.rpc.proc.pid));
+        const others = await piProcessesIn(cwd, own);
+        if (others.length > 0) {
+          throw new Error(
+            `pi (pid ${others.join(', ')}) is running in ${cwd} and ${MAYBE_OPEN}; two pi processes on one session file diverge and can corrupt it. Close it there (or /reload it so the plugin mirrors it), or resume anyway.`,
+          );
         }
       }
     }

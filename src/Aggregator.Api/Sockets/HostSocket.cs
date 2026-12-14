@@ -80,8 +80,6 @@ public static class HostSocket {
         var known = new JsonArray((await Entry.ListIds(userId, session.id)).Select(id => (JsonNode?)id).ToArray());
         await connection.Send(new JsonObject { ["type"] = "known", ["sessionId"] = session.id, ["entryIds"] = known });
         await PublishState(userId, session.id);
-        await QueueDispatcher.PublishQueue(userId, session.id);
-        QueueDispatcher.Kick(live, logger);
         break;
       }
       case "entries": {
@@ -121,9 +119,6 @@ public static class HostSocket {
         if (previous.waitingUi != null && live.state.waitingUi == null) {
           live.uiRequest = null;
         }
-        if (live.state.busy) {
-          live.dispatching = false;
-        }
 
         var info = live.info with {
           leafId = message.TryGetProperty("leafId", out var leaf) ? leaf.GetString() : live.info.leafId,
@@ -137,7 +132,6 @@ public static class HostSocket {
           await Session.Upsert(userId, info);
         }
         await PublishState(userId, sessionId);
-        QueueDispatcher.Kick(live, logger);
         break;
       }
       case "delta": {

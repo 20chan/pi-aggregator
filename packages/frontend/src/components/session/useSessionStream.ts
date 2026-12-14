@@ -3,7 +3,6 @@ import { api, fetchMe, sessionPath } from '#/lib/api';
 import type {
   EntryRow,
   PiMessage,
-  QueueItem,
   SessionState,
   ToolProgress,
 } from '#/lib/dtos';
@@ -18,7 +17,6 @@ export class SessionStream {
   streaming: PiMessage | null = null;
   /** Running tool calls by toolCallId (cleared when their result entry arrives). */
   tools = new Map<string, ToolProgress>();
-  queue: QueueItem[] = [];
   open = false;
   version = 0;
   lastSeq = 0;
@@ -106,10 +104,6 @@ export function useSessionStream(hostId: string, sessionId: string) {
       source.addEventListener('state', (e) =>
         stream.onState(JSON.parse(e.data)),
       );
-      source.addEventListener('queue', (e) => {
-        stream.queue = JSON.parse(e.data);
-        stream.changed();
-      });
       source.onerror = () => {
         stream.open = false;
         stream.changed();

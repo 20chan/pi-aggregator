@@ -4,7 +4,8 @@ import { ImagePlus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
   abortSession,
-  type PromptMode,
+  type DeliverAs,
+  restoreQueue,
   sendPrompt,
   uploadArtifact,
 } from '#/lib/api';
@@ -20,31 +21,51 @@ interface Attachment {
 export interface ComposerProps {
   base: string;
   state: SessionState | null;
-  queueLength: number;
   access: Access;
 }
 
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
 /**
- * Like pi's editor: idle → send starts a run. Busy → "steer" goes into the running turn,
- * "queue" waits until the agent settles (and stays editable until then).
- * Keys: Ctrl/Cmd+Enter = send/steer, Alt+Enter = queue.
+ * pi's editor on the web: Enter sends (steers while the agent works), Alt+Enter queues a follow-up,
+ * Shift+Enter is a newline. On touch screens Enter is a newline; use the buttons.
+ * Prompts go into pi's own queue, so the terminal shows them too and vice versa.
  */
-export function Composer({ base, state, queueLength, access }: ComposerProps) {
+export function Composer({ base, state, access }: ComposerProps) {
   const [text, setText] = useState(() => takeDraft(base));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const busy = state?.live?.busy ?? false;
+  const queue = state?.live?.queue ?? [];
+  const steering = queue.filter((q) => q.mode === 'steer');
+  const followUps = queue.filter((q) => q.mode === 'followUp');
+  // Only a daemon-started pi can hand its queue back (RPC clear_queue); a terminal pi can't via the extension API.
+  const canRestore = Boolean(state?.daemon);
   const usable = Boolean(
     state?.connected && !state.readOnly && access !== 'read',
   );
 
+  const takeBack = (
+    restored: { steering: string[]; followUp: string[] } | null,
+  ) => {
+    const texts = [
+      ...(restored?.steering ?? []),
+      ...(restored?.followUp ?? []),
+    ];
+    if (texts.length > 0) {
+      setText((current) =>
+        [...texts, current].filter((t) => t.trim()).join('\n\n'),
+      );
+    }
+  };
+
   const send = useMutation({
-    mutationFn: (mode: PromptMode) =>
+    mutationFn: (deliverAs: DeliverAs) =>
       sendPrompt(base, {
         text,
         artifactIds: attachments.map((a) => a.id),
-        mode,
+        deliverAs,
       }),
     onSuccess: () => {
       setText('');
@@ -66,12 +87,17 @@ export function Composer({ base, state, queueLength, access }: ComposerProps) {
     },
   });
   const abort = useMutation({
-    mutationFn: (clearQueue: boolean) => abortSession(base, clearQueue),
+    mutationFn: () => abortSession(base, canRestore),
+    onSuccess: takeBack,
+  });
+  const restore = useMutation({
+    mutationFn: () => restoreQueue(base),
+    onSuccess: takeBack,
   });
 
   const empty = text.trim() === '' && attachments.length === 0;
   const canSend = usable && !empty && !send.isPending && !upload.isPending;
-  const error = send.error ?? upload.error ?? abort.error;
+  const error = send.error ?? upload.error ?? abort.error ?? restore.error;
 
   if (!usable) {
     return (
@@ -110,23 +136,47 @@ export function Composer({ base, state, queueLength, access }: ComposerProps) {
           ))}
         </div>
       )}
+      {queue.length > 0 && (
+        <div className="text-sm text-muted min-w-0">
+          {[...steering, ...followUps].map((q, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: queued texts can repeat
+            <div key={i} className="truncate">
+              {q.mode === 'steer' ? 'Steering' : 'Follow-up'}: {q.text}
+            </div>
+          ))}
+          {canRestore ? (
+            <button
+              type="button"
+              className="underline cursor-pointer"
+              disabled={restore.isPending}
+              onClick={() => restore.mutate()}
+            >
+              ↳ edit all queued messages
+            </button>
+          ) : (
+            <div>↳ to edit them, dequeue in the terminal</div>
+          )}
+        </div>
+      )}
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key !== 'Enter' || !canSend) {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) {
             return;
           }
-          if (e.ctrlKey || e.metaKey) {
+          if (e.altKey) {
             e.preventDefault();
-            send.mutate('now');
-          } else if (e.altKey) {
+            canSend && send.mutate('followUp');
+          } else if (!e.shiftKey && !isTouch()) {
             e.preventDefault();
-            send.mutate('queue');
+            canSend && send.mutate('steer');
           }
         }}
         rows={Math.min(8, Math.max(2, text.split('\n').length))}
-        placeholder={busy ? 'steer or queue a message…' : 'message pi…'}
+        placeholder={
+          busy ? 'Enter: steer · Alt+Enter: follow-up' : 'message pi…'
+        }
         aria-label="prompt"
         className="w-full bg-transparent border border-muted p-1 resize-none focus:outline-none focus:border-fg"
       />
@@ -154,55 +204,48 @@ export function Composer({ base, state, queueLength, access }: ComposerProps) {
         </button>
         <span className="flex-1" />
         {busy && (
-          <>
-            <button
-              type="button"
-              className={dangerButtonClass}
-              disabled={abort.isPending}
-              onClick={() => abort.mutate(false)}
-            >
-              stop
-            </button>
-            {queueLength > 0 && (
-              <button
-                type="button"
-                className={dangerButtonClass}
-                disabled={abort.isPending}
-                onClick={() => abort.mutate(true)}
-              >
-                stop + clear
-              </button>
-            )}
-          </>
+          <button
+            type="button"
+            className={dangerButtonClass}
+            title={
+              canRestore
+                ? 'stop and take the queued prompts back (Esc in pi)'
+                : 'stop the current run; queued prompts stay queued and go after your next prompt (as in pi)'
+            }
+            disabled={abort.isPending}
+            onClick={() => abort.mutate()}
+          >
+            stop
+          </button>
         )}
         {busy ? (
           <>
             <button
               type="button"
-              title="deliver into the running turn (Ctrl+Enter)"
-              className={buttonClass}
+              title="delivered after the current tool calls (Enter)"
+              className={cn(buttonClass, 'font-bold')}
               disabled={!canSend}
-              onClick={() => send.mutate('now')}
+              onClick={() => send.mutate('steer')}
             >
               steer
             </button>
             <button
               type="button"
-              title="send after the agent finishes (Alt+Enter)"
-              className={cn(buttonClass, 'font-bold')}
+              title="delivered when the agent finishes (Alt+Enter)"
+              className={buttonClass}
               disabled={!canSend}
-              onClick={() => send.mutate('queue')}
+              onClick={() => send.mutate('followUp')}
             >
-              queue
+              follow-up
             </button>
           </>
         ) : (
           <button
             type="button"
-            title="Ctrl+Enter"
+            title="Enter"
             className={cn(buttonClass, 'font-bold')}
             disabled={!canSend}
-            onClick={() => send.mutate('queue')}
+            onClick={() => send.mutate('steer')}
           >
             send
           </button>

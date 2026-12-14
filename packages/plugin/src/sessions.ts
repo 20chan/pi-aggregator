@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile, readlink } from 'node:fs/promises';
+import { basename } from 'node:path';
 import {
   type ImportedSession,
   MAX_FRAME_BYTES,
@@ -107,4 +108,38 @@ function parseLine(line: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * pi processes not started by this daemon whose working directory is `cwd` (pi sets its process title
+ * to "pi"). Linux only; elsewhere there's no check. pi keeps no session file open, so this is a guess.
+ */
+export async function piProcessesIn(
+  cwd: string,
+  exclude: Set<number | undefined>,
+) {
+  if (process.platform !== 'linux') {
+    return [];
+  }
+  const found: number[] = [];
+  for (const name of await readdir('/proc').catch(() => [])) {
+    const pid = Number(name);
+    if (!Number.isInteger(pid) || exclude.has(pid) || pid === process.pid) {
+      continue;
+    }
+    try {
+      const argv0 = (await readFile(`/proc/${pid}/cmdline`, 'utf8'))
+        .split('\0')[0]
+        .trim();
+      if (
+        basename(argv0) === 'pi' &&
+        (await readlink(`/proc/${pid}/cwd`)) === cwd
+      ) {
+        found.push(pid);
+      }
+    } catch {
+      // gone, or not ours to inspect
+    }
+  }
+  return found;
 }

@@ -12,6 +12,7 @@ import type {
   SessionInfo,
 } from '@pi-aggregator/protocol';
 import { readFileContent } from './files.ts';
+import { QueueTracker } from './queue.ts';
 import {
   chunkEntries,
   sanitizeEntry,
@@ -32,6 +33,7 @@ export class Mirror {
   private waitingUi: LiveState['waitingUi'] = null;
   private model: Model | undefined;
   private title: string | undefined;
+  private readonly queue = new QueueTracker();
   private deltaTimer: NodeJS.Timeout | null = null;
   private pendingDelta: unknown;
   private toolTimers = new Map<string, NodeJS.Timeout>();
@@ -121,6 +123,18 @@ export class Mirror {
         name: info.name,
         title: info.title,
       });
+    }
+  }
+
+  onInput(text: string, behavior: 'steer' | 'followUp' | undefined) {
+    this.queue.onInput(text, behavior);
+    this.tick();
+  }
+
+  onMessageStart(message: unknown) {
+    if ((message as { role?: string })?.role === 'user') {
+      this.queue.onUserMessage();
+      this.tick();
     }
   }
 
@@ -287,9 +301,12 @@ export class Mirror {
   }
 
   private state(): LiveState {
+    const pending = this.ctx.hasPendingMessages();
+    this.queue.sync(pending);
     return {
       busy: !this.ctx.isIdle(),
-      pending: this.ctx.hasPendingMessages(),
+      pending,
+      queue: this.queue.list,
       waitingUi: this.waitingUi,
     };
   }

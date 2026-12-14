@@ -1,5 +1,6 @@
 import type {
   ModelOption,
+  QueuedPrompt,
   SpawnResult,
   UiResponse,
 } from '@pi-aggregator/protocol';
@@ -14,24 +15,25 @@ export const sessionPath = (hostId: string, sessionId: string) =>
 export const fetchSession = (hostId: string, sessionId: string) =>
   api<SessionSummary>(sessionPath(hostId, sessionId));
 
-export type PromptMode = 'now' | 'queue';
+export type DeliverAs = QueuedPrompt['mode'];
 
+/** Idle: starts a run. Busy: goes into pi's queue, the same one its terminal shows. */
 export const sendPrompt = (
   base: string,
-  body: { text: string; artifactIds: string[]; mode: PromptMode },
+  body: { text: string; artifactIds: string[]; deliverAs: DeliverAs },
 ) => api<{ delivered: string }>(`${base}/prompt`, { method: 'POST', body });
 
-export const editQueueItem = (base: string, id: string, text: string) =>
-  api<void>(`${base}/queue/${id}`, { method: 'PUT', body: { text } });
+/** With restoreQueue (daemon sessions only), returns the queued prompts pi dropped, like Esc in its TUI. */
+export const abortSession = (base: string, restoreQueue: boolean) =>
+  api<{ steering: string[]; followUp: string[] } | null>(`${base}/abort`, {
+    method: 'POST',
+    body: { restoreQueue },
+  });
 
-export const deleteQueueItem = (base: string, id: string) =>
-  api<void>(`${base}/queue/${id}`, { method: 'DELETE' });
-
-export const reorderQueue = (base: string, ids: string[]) =>
-  api<void>(`${base}/queue/reorder`, { method: 'POST', body: { ids } });
-
-export const abortSession = (base: string, clearQueue: boolean) =>
-  api<void>(`${base}/abort`, { method: 'POST', body: { clearQueue } });
+export const restoreQueue = (base: string) =>
+  api<{ steering: string[]; followUp: string[] }>(`${base}/queue/restore`, {
+    method: 'POST',
+  });
 
 export const compactSession = (base: string) =>
   api<void>(`${base}/compact`, { method: 'POST' });

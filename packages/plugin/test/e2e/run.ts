@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { MAYBE_OPEN } from '@pi-aggregator/protocol';
+import { piProcessesIn } from '../../src/sessions.ts';
 import { startFakeLlm } from './fake-llm.ts';
 import {
   HOST_ENTRY,
@@ -188,11 +190,30 @@ try {
       return s.live && !s.live.busy;
     });
 
-  await step('web prompt starts a run when idle', async () => {
-    await web.req('POST', `${base()}/prompt`, {
-      text: 'from the phone',
-      mode: 'queue',
+  type Queue = { mode: string; text: string }[];
+  const state = () =>
+    web.req<Summary & { live: { busy: boolean; queue?: Queue } | null }>(
+      'GET',
+      base(),
+    );
+  const waitBusy = () =>
+    waitFor('busy', async () => (await state()).live?.busy);
+  const prompt = (t: string, deliverAs: 'steer' | 'followUp') =>
+    web.req<{ delivered: string }>('POST', `${base()}/prompt`, {
+      text: t,
+      deliverAs,
     });
+  // What pi itself reports as queued (RPC queue_update): the list its terminal UI shows.
+  const piQueued = () =>
+    (pi?.records ?? [])
+      .filter((r) => r.type === 'queue_update')
+      .flatMap((r) => [
+        ...(r.steering as string[]),
+        ...(r.followUp as string[]),
+      ]);
+
+  await step('web prompt starts a run when idle', async () => {
+    await prompt('from the phone', 'followUp');
     await waitFor('reply', async () =>
       (await entriesOf()).some(
         (r) => text(r.entry.message?.content ?? '') === 'echo: from the phone',
@@ -202,74 +223,67 @@ try {
   });
 
   await step(
-    'queue while busy: edit, reorder, delete, then dispatch in order',
+    "follow-ups from the web go into pi's own queue, shown on both sides, delivered in order",
     async () => {
       const long = `slow ${'x'.repeat(90)}`;
-      await web.req('POST', `${base()}/prompt`, { text: long, mode: 'queue' });
-      await waitFor(
-        'busy',
-        async () => (await web.req<Summary>('GET', base())).live?.busy,
-      );
-      for (const t of ['q1', 'q2', 'q3']) {
-        const r = await web.req<{ delivered: string }>(
-          'POST',
-          `${base()}/prompt`,
-          { text: t, mode: 'queue' },
-        );
-        assert.equal(r.delivered, 'queued');
+      await prompt(long, 'followUp');
+      await waitBusy();
+      for (const t of ['q1', 'q2']) {
+        assert.equal((await prompt(t, 'followUp')).delivered, 'followUp');
       }
-      let queue = await web.req<{ id: string; text: string }[]>(
-        'GET',
-        `${base()}/queue`,
+      await waitFor('pi queued both', async () =>
+        ['q1', 'q2'].every((t) => piQueued().includes(t)),
       );
-      assert.deepEqual(
-        queue.map((q) => q.text),
-        ['q1', 'q2', 'q3'],
-      );
-      await web.req('PUT', `${base()}/queue/${queue[1].id}`, {
-        text: 'q2 edited',
+      const shown = await waitFor('web shows the queue', async () => {
+        const queue = (await state()).live?.queue ?? [];
+        return queue.length === 2 && queue;
       });
-      await web.req('POST', `${base()}/queue/reorder`, {
-        ids: [queue[2].id, queue[1].id, queue[0].id],
-      });
-      await web.req('DELETE', `${base()}/queue/${queue[0].id}`);
-      queue = await web.req('GET', `${base()}/queue`);
-      assert.deepEqual(
-        queue.map((q) => q.text),
-        ['q3', 'q2 edited'],
-      );
-
+      assert.deepEqual(shown, [
+        { mode: 'followUp', text: 'q1' },
+        { mode: 'followUp', text: 'q2' },
+      ]);
       await waitFor(
-        'queue drained',
-        async () => {
-          const texts = await userTexts();
-          return (
-            texts.includes('q2 edited') &&
-            (await web.req<unknown[]>('GET', `${base()}/queue`)).length === 0
-          );
-        },
+        'drained',
+        async () => (await userTexts()).includes('q2'),
         30_000,
       );
       await waitIdle();
-      const texts = await userTexts();
-      assert.deepEqual(texts.slice(-3), [long, 'q3', 'q2 edited']);
+      assert.deepEqual((await userTexts()).slice(-3), [long, 'q1', 'q2']);
+      await waitFor(
+        'web queue empty',
+        async () => (await state()).live?.queue?.length === 0,
+      );
+    },
+  );
+
+  await step(
+    'prompts queued on the pi side (terminal / RPC) show in the web queue',
+    async () => {
+      await prompt(`busy ${'w'.repeat(90)}`, 'followUp');
+      await waitBusy();
+      pi?.send({
+        type: 'prompt',
+        message: 'typed in the terminal',
+        streamingBehavior: 'followUp',
+      });
+      await waitFor('web sees it', async () =>
+        (await state()).live?.queue?.some(
+          (q) => q.text === 'typed in the terminal',
+        ),
+      );
+      await waitFor(
+        'delivered',
+        async () => (await userTexts()).includes('typed in the terminal'),
+        30_000,
+      );
+      await waitIdle();
     },
   );
 
   await step('steer goes into the running turn', async () => {
-    await web.req('POST', `${base()}/prompt`, {
-      text: `steer-me ${'y'.repeat(90)}`,
-      mode: 'queue',
-    });
-    await waitFor(
-      'busy',
-      async () => (await web.req<Summary>('GET', base())).live?.busy,
-    );
-    const r = await web.req<{ delivered: string }>('POST', `${base()}/prompt`, {
-      text: 'steered',
-      mode: 'now',
-    });
-    assert.equal(r.delivered, 'steer');
+    await prompt(`steer-me ${'y'.repeat(90)}`, 'followUp');
+    await waitBusy();
+    assert.equal((await prompt('steered', 'steer')).delivered, 'steer');
     await waitFor(
       'steered reply',
       async () =>
@@ -281,31 +295,44 @@ try {
     await waitIdle();
   });
 
-  await step('stop + clear aborts the run and empties the queue', async () => {
-    await web.req('POST', `${base()}/prompt`, {
-      text: `abort-me ${'z'.repeat(200)}`,
-      mode: 'queue',
-    });
-    await waitFor(
-      'busy',
-      async () => (await web.req<Summary>('GET', base())).live?.busy,
-    );
-    await web.req('POST', `${base()}/prompt`, {
-      text: 'never sent',
-      mode: 'queue',
-    });
-    await web.req('POST', `${base()}/abort`, { clearQueue: true });
-    await waitIdle();
-    assert.equal(
-      (await web.req<unknown[]>('GET', `${base()}/queue`)).length,
-      0,
-    );
-    const assistants = (await entriesOf()).filter(
-      (r) => r.entry.message?.role === 'assistant',
-    );
-    assert.equal(assistants.at(-1)?.entry.message?.stopReason, 'aborted');
-    assert.ok(!(await userTexts()).includes('never sent'));
-  });
+  await step(
+    'stop on a terminal session aborts the run; queued prompts stay queued until the next prompt, as in pi',
+    async () => {
+      await prompt(`abort-me ${'z'.repeat(200)}`, 'followUp');
+      await waitBusy();
+      await prompt('after the stop', 'followUp');
+      await waitFor('queued', async () =>
+        piQueued().includes('after the stop'),
+      );
+      assert.equal(
+        await web.req('POST', `${base()}/abort`, { restoreQueue: true }),
+        null,
+      );
+      await waitIdle();
+      await new Promise((r) => setTimeout(r, 2500));
+      assert.deepEqual((await state()).live?.queue, [
+        { mode: 'followUp', text: 'after the stop' },
+      ]);
+      assert.ok(!(await userTexts()).includes('after the stop'));
+      await prompt('next prompt', 'followUp');
+      await waitFor(
+        'queued prompt ran after the next one',
+        async () => (await userTexts()).includes('after the stop'),
+        30_000,
+      );
+      await waitIdle();
+      assert.deepEqual((await userTexts()).slice(-2), [
+        'next prompt',
+        'after the stop',
+      ]);
+      const assistants = (await entriesOf()).filter(
+        (r) => r.entry.message?.role === 'assistant',
+      );
+      assert.ok(
+        assistants.some((r) => r.entry.message?.stopReason === 'aborted'),
+      );
+    },
+  );
 
   await step('models are listed from the host', async () => {
     const { models } = await web.req<{ models: { id: string }[] }>(
@@ -364,7 +391,7 @@ try {
       await web.req('POST', `${base()}/prompt`, {
         text: 'look',
         artifactIds: [id],
-        mode: 'queue',
+        deliverAs: 'followUp',
       });
       const row = await waitFor('image entry', async () =>
         (await entriesOf()).find(
@@ -491,7 +518,10 @@ try {
       });
       assert.equal(text(rows[1].entry.message?.content), 'child done');
       await assert.rejects(
-        web.req('POST', `${childBase}/prompt`, { text: 'x', mode: 'now' }),
+        web.req('POST', `${childBase}/prompt`, {
+          text: 'x',
+          deliverAs: 'steer',
+        }),
         /409/,
       );
     },
@@ -597,7 +627,7 @@ try {
       });
       await web.req('POST', `${managedBase()}/prompt`, {
         text: 'from daemon',
-        mode: 'queue',
+        deliverAs: 'followUp',
       });
       await waitFor('reply', async () =>
         (await managedTexts()).some(([, , t]) => t === 'echo: from daemon'),
@@ -609,7 +639,7 @@ try {
     await waitFor('idle', async () => !(await get()).live?.busy);
     await web.req('POST', `${managedBase()}/prompt`, {
       text: '/asktest',
-      mode: 'queue',
+      deliverAs: 'followUp',
     });
     const request = await waitFor(
       'dialog',
@@ -653,7 +683,7 @@ try {
     );
     await web.req('POST', `${managedBase()}/prompt`, {
       text: 'edited prompt',
-      mode: 'queue',
+      deliverAs: 'followUp',
     });
     await waitFor('edited reply', async () =>
       (await managedTexts()).some(([, , t]) => t === 'echo: edited prompt'),
@@ -708,6 +738,69 @@ try {
     },
   );
 
+  await step(
+    'stop on a headless session takes the queued prompts back, like Esc in pi',
+    async () => {
+      const send = (t: string) =>
+        web.req('POST', `${managedBase()}/prompt`, {
+          text: t,
+          deliverAs: 'followUp',
+        });
+      await send(`long ${'v'.repeat(200)}`);
+      await waitFor('busy', async () => (await get()).live?.busy);
+      await send('take me back');
+      await waitFor('queued', async () =>
+        (
+          (await get()) as { live: { queue?: { text: string }[] } }
+        ).live.queue?.some((q) => q.text === 'take me back'),
+      );
+      const restored = await web.req<{ followUp: string[] }>(
+        'POST',
+        `${managedBase()}/abort`,
+        { restoreQueue: true },
+      );
+      assert.deepEqual(restored.followUp, ['take me back']);
+      await waitFor('idle', async () => !(await get()).live?.busy);
+      await new Promise((r) => setTimeout(r, 1000));
+      assert.ok(
+        !(await managedTexts()).some(([, , t]) => t === 'take me back'),
+        'restored prompt must not run',
+      );
+    },
+  );
+
+  await step(
+    'resume refuses while another pi runs in that directory (it may have the session open)',
+    async () => {
+      const list = await web.req<{ file: string; id: string }[]>(
+        'GET',
+        `/api/hosts/${hostId()}/resumable`,
+      );
+      const old = list.find((s) => s.id === firstSession());
+      assert.ok(old && dirs);
+      // A terminal pi without the plugin, in the same directory.
+      const bystander = await startPi({
+        ...dirs,
+        env: { PI_AGG_PLUGIN: '/nonexistent' },
+      });
+      try {
+        await bystander.request({ type: 'get_state' });
+        await assert.rejects(
+          web.req('POST', `/api/hosts/${hostId()}/spawn`, {
+            cwd: dirs.cwd,
+            sessionFile: old.file,
+            sessionId: old.id,
+          }),
+          (e: Error) =>
+            e.message.includes(MAYBE_OPEN) &&
+            e.message.includes(String(bystander.proc.pid)),
+        );
+      } finally {
+        bystander.stop();
+      }
+    },
+  );
+
   await step('resume a closed session file from the web', async () => {
     const list = await web.req<{ file: string; id: string }[]>(
       'GET',
@@ -718,7 +811,7 @@ try {
     const r = await web.req<{ sessionId: string }>(
       'POST',
       `/api/hosts/${hostId()}/spawn`,
-      { cwd: dirs?.cwd, sessionFile: old.file },
+      { cwd: dirs?.cwd, sessionFile: old.file, sessionId: old.id },
     );
     assert.equal(r.sessionId, firstSession());
     const texts = await waitFor('mirror rebuilt', async () => {
@@ -727,6 +820,34 @@ try {
     });
     assert.ok(texts.length > 3);
   });
+
+  await step(
+    'resuming a session that is already live starts no second pi',
+    async () => {
+      const list = await web
+        .req<{ file: string; id: string }[]>(
+          'GET',
+          `/api/hosts/${hostId()}/resumable`,
+        )
+        .catch(() => []);
+      const before = await piProcessesIn(dirs?.cwd as string, new Set());
+      const r = await web.req<{ sessionId: string }>(
+        'POST',
+        `/api/hosts/${hostId()}/spawn`,
+        {
+          cwd: dirs?.cwd,
+          sessionFile:
+            list.find((s) => s.id === firstSession())?.file ?? '/unused.jsonl',
+          sessionId: firstSession(),
+        },
+      );
+      assert.equal(r.sessionId, firstSession());
+      assert.deepEqual(
+        await piProcessesIn(dirs?.cwd as string, new Set()),
+        before,
+      );
+    },
+  );
 
   await step('stop a headless session', async () => {
     await web.req('POST', `${managedBase()}/stop`);
@@ -763,7 +884,10 @@ try {
       (await bob.req<EntryRow[]>('GET', `${firstBase()}/entries`)).length > 0,
     );
     await assert.rejects(
-      bob.req('POST', `${firstBase()}/prompt`, { text: 'x', mode: 'now' }),
+      bob.req('POST', `${firstBase()}/prompt`, {
+        text: 'x',
+        deliverAs: 'steer',
+      }),
       /403/,
     );
     await assert.rejects(
@@ -789,7 +913,7 @@ try {
       });
       await bob.req('POST', `${firstBase()}/prompt`, {
         text: 'from bob',
-        mode: 'queue',
+        deliverAs: 'followUp',
       });
       await waitFor('bob reply', async () =>
         (await managedTexts(firstSession())).some(
@@ -805,7 +929,9 @@ try {
         `/api/hosts/${hostId()}/audit`,
       );
       assert.ok(
-        audit.some((a) => a.userName === 'bob' && a.action === 'prompt.queue'),
+        audit.some(
+          (a) => a.userName === 'bob' && a.action === 'prompt.followUp',
+        ),
       );
       assert.ok(
         !JSON.stringify(audit).includes('from bob'),

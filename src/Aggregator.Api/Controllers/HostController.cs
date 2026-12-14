@@ -67,15 +67,20 @@ public class HostController: Controller {
     return Content(result.GetRawText(), "application/json");
   }
 
-  public record SpawnRequest([Required] string cwd, string? sessionFile);
+  public record SpawnRequest([Required] string cwd, string? sessionFile, string? sessionId, bool force = false);
 
-  // Starts a headless pi on the host (new session in cwd, or resumes sessionFile).
+  // Starts a headless pi on the host (new session in cwd, or resumes sessionFile). A session that is
+  // already running somewhere (a terminal pi with the plugin) is returned as is: a second pi on the
+  // same session file would diverge from the first.
   [HttpPost("{id}/spawn")]
   public async Task<IActionResult> Spawn(string id, [FromBody] SpawnRequest req) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    if (req.sessionId != null && HostHub.Get(host.userId, req.sessionId) != null) {
+      return Ok(new { sessionId = req.sessionId });
+    }
     var daemon = RequireDaemon(host.id);
-    await Audit.Add(HttpContext.User.UserId(), host.id, null, req.sessionFile == null ? "spawn" : "resume");
-    var cmd = new JsonObject { ["type"] = "spawn", ["cwd"] = req.cwd };
+    await Audit.Add(HttpContext.User.UserId(), host.id, req.sessionId, req.sessionFile == null ? "spawn" : req.force ? "resume.force" : "resume");
+    var cmd = new JsonObject { ["type"] = "spawn", ["cwd"] = req.cwd, ["force"] = req.force };
     if (req.sessionFile != null) {
       cmd["sessionFile"] = req.sessionFile;
     }

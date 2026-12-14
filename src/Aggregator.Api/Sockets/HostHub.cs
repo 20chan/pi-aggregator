@@ -6,7 +6,8 @@ using Aggregator.Plugins;
 namespace Aggregator.Sockets;
 
 public record UiWait(string kind, string? title);
-public record LiveState(bool busy, bool pending, UiWait? waitingUi);
+public record QueuedPrompt(string mode, string text);
+public record LiveState(bool busy, bool pending, UiWait? waitingUi, QueuedPrompt[]? queue = null);
 
 // What is connected right now. Nothing here is persisted; a restart starts empty and hosts reconnect.
 public class LiveSession(string userId, Session info, HostConnection connection, bool readOnly) {
@@ -15,8 +16,6 @@ public class LiveSession(string userId, Session info, HostConnection connection,
   public HostConnection connection = connection;
   public readonly bool readOnly = readOnly;
   public LiveState state = new(false, false, null);
-  // Set after the queue dispatcher sends a prompt, until the host reports busy; prevents double dispatch.
-  public bool dispatching;
   public JsonElement? uiRequest;
 }
 

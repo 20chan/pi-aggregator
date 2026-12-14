@@ -1,7 +1,6 @@
 export * from './Composer';
 export * from './ForkButton';
 export * from './PromptList';
-export * from './QueuePanel';
 export * from './ResumeButton';
 export * from './SessionBaseContext';
 export * from './SessionControls';

@@ -18,7 +18,12 @@ export const fetchResumable = (hostId: string) =>
 
 export const spawnSession = (
   hostId: string,
-  body: { cwd: string; sessionFile?: string },
+  body: {
+    cwd: string;
+    sessionFile?: string;
+    sessionId?: string;
+    force?: boolean;
+  },
 ) => api<SpawnResult>(`/api/hosts/${hostId}/spawn`, { method: 'POST', body });
 
 export const fetchShares = (hostId: string) =>

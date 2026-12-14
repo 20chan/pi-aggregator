@@ -109,19 +109,26 @@ processId>` and `PI_AGG_PLUGIN=<entry>`:
 
 ## 3. Prompt queue (CLI parity)
 
-pi's extension API cannot list or edit pi's internal queue, so **the server owns the editable queue**.
+There is **one queue: pi's own**, the one its TUI shows. The web adds to it exactly like the
+terminal does, so a prompt queued on either side shows on both and runs the same way (D29).
 
-| Action | Agent idle | Agent busy |
-|---|---|---|
-| Send | `sendUserMessage` → run starts | — |
-| **Send now** | same | `deliverAs: 'steer'`, delivered into the current run; no longer editable |
-| **Queue** | sent immediately | `queue_item`, which can be **edited, reordered or cancelled** |
-| **Stop** | — | `ctx.abort()`, which keeps the queue; "Stop + clear" also empties it |
+| Web action | Agent idle | Agent busy | pi CLI equivalent |
+|---|---|---|---|
+| **Send** / Enter | run starts | — | Enter |
+| **Steer** / Enter | — | `deliverAs: 'steer'`: after the current turn's tool calls | Enter while working |
+| **Follow-up** / Alt+Enter | — | `deliverAs: 'followUp'`: when the agent is done | Alt+Enter |
+| **Stop** | — | abort; daemon sessions also take the queue back into the composer | Esc |
+| **Edit all queued** | — | daemon sessions: RPC `clear_queue` into the composer | dequeue key |
 
-The server sends the head of the queue when the host reports `agent_settled` and
-`hasPendingMessages() === false`. Terminal input still goes through pi's own queue, and
-the web shows it once it arrives as a message. Editing an already-sent prompt needs a fork,
-so it is headless-only (M5).
+- The plugin reconstructs pi's queue (`LiveState.queue`) from the `input` event (every prompt
+  from the terminal, RPC or extension passes it, with its steer/follow-up mode, before pi
+  queues it) and `message_start` of user messages (delivery: steering first, oldest first).
+  `hasPendingMessages() === false` empties it, which covers Esc/dequeue in the TUI.
+- The extension API can add to pi's queue but not read or remove from it. So for terminal
+  sessions, queued prompts are edited in the terminal. After a web "stop" they stay queued
+  and go after the next prompt, which is what pi does after an abort that doesn't restore the
+  queue. Daemon sessions use RPC `clear_queue`.
+- Editing an already-sent prompt needs a fork, so it is headless-only (M5).
 
 ## 4. Identity, enrollment, security
 
@@ -284,9 +291,8 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - **Done when:** a TUI session on the desktop streams live to the phone and survives a server restart.
 
 **M2: drive + queue**
-- [x] Prompt / steer / queue CRUD + reorder / stop / stop + clear
+- [x] Send / steer / follow-up into pi's own queue, shown on web and terminal alike; stop (§3, D29; replaced the server-side editable queue)
 - [x] Model + thinking pickers; compact
-- [x] Queue dispatcher on idle state (not busy, nothing pending in pi, no dialog); terminal input shown as it arrives
 - [x] `/settings` retention (default forever) + daily cleanup job; manual session delete (offline mirrors only, recursive over children)
 - [x] Session title = first user message (encrypted) when the session has no name
 - **Done when:** a session on the desktop is driven from the phone the same way as in the CLI.
@@ -321,7 +327,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | # | Decision | Why |
 |---|---|---|
 | D1 | The plugin connects out from each host; the server only relays | Works behind NAT, with no open ports on desktops |
-| D2 | The server owns the editable queue | The extension API can't inspect or edit pi's queue |
+| D2 | ~~The server owns the editable queue~~ → replaced by D29 | Prompts queued on the web were invisible in the terminal |
 | D3 | OIDC (auth.example.com) only in the web. Hosts pair with a one-time code from the web, then use their own host token | One OIDC client; the server never validates IdP tokens; the long-lived token never passes through the clipboard |
 | D4 | `root.db` + one SQLite file per user | User's request; isolates writers; deleting a user is deleting files |
 | D5 | Encrypt content columns per user with AES-GCM and a DEK wrapped by a KEK; no SQLCipher | Standard library only, with no native SQLCipher bundle to maintain |
@@ -347,6 +353,8 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D26 | Docker: `web` (SPA on Caddy, proxies `/api` + `/ws`) and `backend` (API, `/data` volume, not published). Caddy trusts `X-Forwarded-*` from private ranges; the backend trusts the compose network, pinned to `AGG_SUBNET`. Data-protection keys persisted in `/data/keys` | One origin for cookie/CSRF/SSE; the https scheme must survive host proxy → web → backend, and docker picks bridge ranges unpredictably; keys in the container home dir were lost on restart. The keys sit unencrypted next to the dbs, so treat the volume as secret |
 | D27 | Closed sessions on disk are listed live from the daemon and imported only when opened (`readSession`, top-level files under `<agentDir>/sessions` only); imports keep the last entry's time as `updatedAt` | Uploading every old transcript up front would copy a whole history nobody asked to share; opening is the consent. Terminal-only hosts (no daemon) can't list disk sessions |
 | D28 | Sessions is one tanstack-table of mirrored + disk sessions (subagents as expandable sub-rows): host, directory, created (pi header time), last active, duration (last active − created), traces (= user prompts, as in Langfuse). Filtering is our own predicate (rows of column/operator/value, ANDed, plus search and time range), not tanstack column filters; search, filters and sort live in the URL | Langfuse-style filters allow several conditions on one column, which tanstack's one-filter-per-column model doesn't; the URL keeps them across opening a session and going back |
+| D29 | Web prompts go into pi's own queue (`deliverAs` steer/followUp); the server keeps no queue (table dropped). The plugin mirrors pi's queue to the web | User requirement: web and CLI must show and run the same queue. Cost: no per-item edit or reorder; terminal sessions can't be dequeued from the web (extension API limit) |
+| D30 | Resume refuses when the session is live in the aggregator (returns it instead) or another pi process runs in that cwd (Linux `/proc`; "resume anyway" overrides) | Two pi processes on one session file diverge silently and can corrupt its tree; pi keeps no lock or open fd to detect it properly |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -356,6 +364,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · sync · Bug: "resume on host" started a second pi on a session a terminal pi (started before the plugin was installed) already had open; the two diverged. Now: resume returns live sessions as is and refuses when another pi runs in that directory. Web prompts use pi's own queue (shown identically in terminal and web, from both sides); Enter/Alt+Enter like the CLI; stop/edit-queued restore the queue on daemon sessions. Server queue removed. e2e 33/33 (sources and bundle).
 - 2026-12-14 · UI · Session view: prompt list (Langfuse-style; #, time, run duration, current prompt highlighted, click to jump) as a left panel on xl and a drawer from the sticky bar below xl. Fixed opening at "almost the end": the page now scrolls to its real end (the sticky composer used to cover the last lines) and re-pins when late content grows it.
 - 2026-12-14 · UI · Sessions tab rebuilt as a table with Langfuse-style filters; "new session" tab removed (button in the toolbar). Server: `createdAt` = pi header time, `updatedAt` only moves on activity, prompt counts; daemon lists all disk sessions (scan cached by mtime/size; 53 files / 58 MB in ~200 ms). e2e 29/29, filter unit tests.
 - 2026-12-14 · M5 · Sessions list shows each daemon host's closed sessions ("on disk"); open = read-only import, then "resume on host". e2e 29/29 (sources and bundle).
