@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { activeBranch } from '#/lib/branch';
 import type { EntryRow, PiMessage } from '#/lib/dtos';
 import { EntryView, MessageView } from './EntryView';
+import { PinnedPrompt } from './PinnedPrompt';
 import type { SessionStream } from './useSessionStream';
 
 /** Within this many px of the bottom, new output keeps the view pinned to the bottom. */
@@ -73,6 +74,7 @@ export function Transcript({
 
   return (
     <div ref={root} className="min-w-0">
+      <PinnedPrompt branch={branch} />
       {branch.length === 0 && !stream.streaming && (
         <div className="text-muted py-4">
           {stream.open ? 'No messages yet.' : 'Connecting…'}
