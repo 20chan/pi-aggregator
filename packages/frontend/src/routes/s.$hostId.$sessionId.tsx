@@ -5,6 +5,7 @@ import { useEffect, useMemo } from 'react';
 import { sessionQueryOptions } from '#/components/queries';
 import {
   AccessContext,
+  ArtifactsDrawer,
   Composer,
   ForkContext,
   PromptDrawer,
@@ -96,6 +97,14 @@ function RouteComponent() {
                       prompts={prompts}
                       busy={busy}
                       load={loadPrompt}
+                    />
+                  </span>
+                  <span className="text-sm">
+                    <ArtifactsDrawer
+                      canFetch={
+                        summary.access === 'owner' &&
+                        Boolean(stream.state?.connected)
+                      }
                     />
                   </span>
                 </div>

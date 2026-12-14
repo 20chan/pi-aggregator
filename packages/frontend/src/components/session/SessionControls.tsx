@@ -9,7 +9,6 @@ import {
 } from '#/lib/api';
 import type { Access, SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
-import { ArtifactsPanel } from './ArtifactsPanel';
 
 export function SessionControls({
   base,
@@ -153,10 +152,6 @@ export function SessionControls({
         </>
       )}
       {error && <dd className="col-span-2 text-red">{error.message}</dd>}
-      <dt>files</dt>
-      <dd>
-        <ArtifactsPanel canFetch={owner && Boolean(state?.connected)} />
-      </dd>
     </>
   );
 }

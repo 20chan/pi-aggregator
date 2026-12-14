@@ -1,5 +1,4 @@
 import { useLocation } from '@tanstack/react-router';
-import type { LucideIcon } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { NavLink, type NavLinkTo } from '../components';
 import { cn } from '../utils';
@@ -7,7 +6,6 @@ import { cn } from '../utils';
 export type NavItem = {
   name: string;
   to?: NavLinkTo;
-  Icon?: LucideIcon;
   /** Extra paths that count as this item, e.g. detail pages under a list. */
   match?: (pathname: string) => boolean;
   items?: NavItem[];
@@ -58,7 +56,7 @@ export function SideNav({ items, open, onClose, footer }: SideNavProps) {
             h-full max-h-[calc(100dvh-var(--header-height))] overflow-y-auto py-(--layout-padding)
             flex flex-col"
           >
-            <div className="flex flex-col gap-0.5">
+            <div>
               {items.map((item) => (
                 <NavItemElement
                   key={`nav-${item.name}-${item.to}`}
@@ -105,15 +103,7 @@ function NavItemElement({
       ))}
     </div>
   );
-  const { Icon } = item;
-  const label = (
-    <>
-      {Icon && <Icon className="size-4.5 max-lg:size-5 shrink-0" />}
-      <span className="truncate">{item.name}</span>
-    </>
-  );
-  const row =
-    'flex items-center gap-2.5 px-(--layout-padding) py-1.5 max-lg:py-3 max-lg:text-lg border-l-2';
+  const row = 'block px-(--layout-padding) py-0.5 truncate';
 
   if (item.to === undefined) {
     return (
@@ -121,11 +111,11 @@ function NavItemElement({
         <div
           className={cn(
             row,
-            'border-transparent text-muted',
+            'text-muted',
             depth === 0 && items.length > 0 && 'text-fg font-bold',
           )}
         >
-          {label}
+          {item.name}
         </div>
         {children}
       </>
@@ -143,12 +133,10 @@ function NavItemElement({
         onClick={onClose}
         className={cn(
           row,
-          navigated
-            ? 'border-fg bg-fg/10 text-fg font-bold'
-            : 'border-transparent text-muted hover:text-fg hover:bg-fg/5',
+          navigated ? 'text-fg font-bold' : 'text-muted hover:text-fg',
         )}
       >
-        {label}
+        {item.name}
       </NavLink>
       {children}
     </>

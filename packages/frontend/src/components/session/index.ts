@@ -1,3 +1,4 @@
+export * from './ArtifactsDrawer';
 export * from './Composer';
 export * from './ForkButton';
 export * from './PromptList';

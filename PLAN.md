@@ -370,6 +370,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Nav back to plain theme text (no icons, normal size); artifacts moved out of session details into an "artifacts (n)" sheet next to "prompts (n)"; both sheets portaled to body (the sticky composer's z-10 hid them under the session bar).
 - 2026-12-14 · UI · Polish: header icons/title share one size and center line; nav with icons, active state, mobile drawer with backdrop and account footer; session details as an aligned label/value list without shadows (pinned prompt flat too). Vendored design diverges from example.com, listed in packages/design/README.md.
 - 2026-12-14 · UI · Desktop: the session bar spans the prompt list and the transcript; the prompt list sticks below it.
 - 2026-12-14 · UI · Session bar on mobile: only name, status and ⌄; rename and model move into the unfolded panel (which has rename on every screen size). Desktop bar unchanged.

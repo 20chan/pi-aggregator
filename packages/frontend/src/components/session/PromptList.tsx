@@ -1,6 +1,7 @@
 import { cn } from '@pi-aggregator/design';
-import { ListOrdered, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Prompt } from '#/lib/branch';
 import { formatDuration } from '#/lib/utils';
 import { entryAnchor, viewTop } from './Transcript';
@@ -150,29 +151,30 @@ export function PromptDrawer(props: PromptListProps) {
     <>
       <button
         type="button"
-        className="text-muted underline cursor-pointer inline-flex items-center gap-1"
+        className="text-muted underline cursor-pointer"
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <ListOrdered size={14} />
         prompts ({props.prompts.length})
       </button>
-      {open && (
-        <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg p-(--layout-padding) overflow-y-auto xl:hidden">
-          <div className="flex flex-row items-center mb-1">
-            <span className="font-bold uppercase flex-1">prompts</span>
-            <button
-              type="button"
-              aria-label="close prompts"
-              className="cursor-pointer"
-              onClick={() => setOpen(false)}
-            >
-              <X size={20} />
-            </button>
-          </div>
-          <PromptList {...props} onPick={() => setOpen(false)} />
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg p-(--layout-padding) overflow-y-auto xl:hidden">
+            <div className="flex flex-row items-center mb-1">
+              <span className="font-bold uppercase flex-1">prompts</span>
+              <button
+                type="button"
+                aria-label="close prompts"
+                className="cursor-pointer"
+                onClick={() => setOpen(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <PromptList {...props} onPick={() => setOpen(false)} />
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
