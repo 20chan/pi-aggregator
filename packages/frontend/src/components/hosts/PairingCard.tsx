@@ -26,7 +26,7 @@ export function PairingCard() {
   return (
     <Box>
       <Box.Header title="connect a machine" uppercase />
-      <ol className="list-decimal pl-5 space-y-1">
+      <ol className="list-decimal pl-[4ch] space-y-1">
         <li>
           Install the plugin on that machine (see the README):{' '}
           <code className="bg-fg/10 px-1">

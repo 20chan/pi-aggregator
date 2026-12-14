@@ -54,7 +54,7 @@ function HostRow({ host }: { host: HostSummary }) {
           </button>
         </form>
       )}
-      <span className="text-sm text-muted flex-1">
+      <span className="text-sm text-muted flex-1 whitespace-nowrap">
         {!owner &&
           `${host.ownerName}'s · ${host.access === 'drive' ? 'watch + prompt' : 'watch'} · `}
         {revoked

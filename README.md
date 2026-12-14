@@ -5,6 +5,17 @@ on any machine. A pi extension connects out to the aggregator server; you log in
 
 Design, milestones and code style: [PLAN.md](PLAN.md).
 
+![Sessions from every machine in one list](docs/images/sessions-desktop.png)
+
+![A session: prompt list, transcript with tool calls, composer](docs/images/session-desktop.png)
+
+![Connected machines, one running the host daemon](docs/images/hosts-desktop.png)
+
+<p>
+  <img src="docs/images/sessions-mobile.png" alt="Session list on a phone" width="280">
+  <img src="docs/images/session-mobile.png" alt="A session on a phone" width="280">
+</p>
+
 ## Run (development)
 
 Requirements: `mise install` (dotnet 10, node 26, pnpm 12).
