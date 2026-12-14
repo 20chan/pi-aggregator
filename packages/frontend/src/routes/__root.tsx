@@ -9,8 +9,11 @@ import { navs } from '#/lib/navs';
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;
 }>()({
-  // api() redirects to the OIDC login on 401.
-  beforeLoad: async ({ context }) => {
+  // api() sends a 401 to /api/auth/login; the login page itself must not ask for /api/me.
+  beforeLoad: async ({ context, location }) => {
+    if (location.pathname === '/login') {
+      return { me: null };
+    }
     const me = await context.queryClient.ensureQueryData(meQueryOptions);
     return { me };
   },
@@ -19,6 +22,13 @@ export const Route = createRootRouteWithContext<{
 
 function RootComponent() {
   const { me } = Route.useRouteContext();
+  if (!me) {
+    return (
+      <RootLayout header={{ title: 'pi aggregator', Icon: Bot }}>
+        <Outlet />
+      </RootLayout>
+    );
+  }
   return (
     <RootLayout
       header={{ title: 'pi aggregator', Icon: Bot }}

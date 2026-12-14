@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -34,6 +34,22 @@ export async function waitFor<T>(
 }
 
 /** Aggregator.Api on a temp db with dev login. Build it first (dotnet build). */
+const MASTER_KEY = Buffer.alloc(32, 7).toString('base64');
+
+/** The server binary's CLI (`user set-password ...`) against a test server's database. */
+export function serverCli(dbDir: string, args: string[], input: string) {
+  return spawnSync(
+    'dotnet',
+    ['run', '--no-build', '--no-launch-profile', '--', ...args],
+    {
+      cwd: join(REPO, 'src/Aggregator.Api'),
+      env: { ...process.env, AGG_DB_DIR: dbDir, AGG_MASTER_KEY: MASTER_KEY },
+      input,
+      encoding: 'utf8',
+    },
+  );
+}
+
 export async function startServer(port: number) {
   // A leftover server from a crashed run would otherwise answer the readiness check below.
   if (
@@ -60,8 +76,9 @@ export async function startServer(port: number) {
         ...process.env,
         ASPNETCORE_ENVIRONMENT: 'Development',
         AGG_DEV_LOGIN: '1',
+        ENABLE_PASSWORD: '1',
         AGG_DB_DIR: dbDir,
-        AGG_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
+        AGG_MASTER_KEY: MASTER_KEY,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     },

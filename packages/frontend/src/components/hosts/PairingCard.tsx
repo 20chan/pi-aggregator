@@ -1,7 +1,8 @@
 import { Box } from '@pi-aggregator/design/components';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { createPairingCode } from '#/lib/api';
+import { authConfigQueryOptions } from '../queries';
 import { buttonClass } from '../ui';
 
 function useSecondsLeft(expiresAt: string | undefined) {
@@ -22,6 +23,8 @@ export function PairingCard() {
   const create = useMutation({ mutationFn: createPairingCode });
   const left = useSecondsLeft(create.data?.expiresAt);
   const active = create.data && left > 0;
+  const origin =
+    useQuery(authConfigQueryOptions).data?.baseUrl ?? location.origin;
 
   return (
     <Box>
@@ -34,8 +37,7 @@ export function PairingCard() {
           </code>
         </li>
         <li>
-          In pi, run{' '}
-          <code className="bg-fg/10 px-1">/agg login {location.origin}</code>
+          In pi, run <code className="bg-fg/10 px-1">/agg login {origin}</code>
         </li>
         <li>Enter the one-time code:</li>
       </ol>

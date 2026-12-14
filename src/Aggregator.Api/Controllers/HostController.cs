@@ -102,9 +102,9 @@ public class HostController: Controller {
     if (req.level is not (Access.READ or Access.DRIVE)) {
       return BadRequest(new { error = "level must be read or drive" });
     }
-    var user = await Aggregator.User.GetByEmail(req.email.Trim());
+    var user = await Aggregator.User.GetByEmailOrUsername(req.email.Trim());
     if (user == null) {
-      return NotFound(new { error = "no user with that email; they need to log in once first" });
+      return NotFound(new { error = "no user with that email or username; OIDC users need to log in once first" });
     }
     if (user.Value.id == host.userId) {
       return BadRequest(new { error = "that's you" });

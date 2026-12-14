@@ -4,6 +4,13 @@ public static class Env {
   public static readonly string DB_DIR = Get("AGG_DB_DIR") ?? "../../db";
   public static readonly string? MASTER_KEY = Get("AGG_MASTER_KEY");
 
+  public static readonly bool ENABLE_OIDC = Flag("ENABLE_OIDC");
+  public static readonly bool ENABLE_PASSWORD = Flag("ENABLE_PASSWORD");
+
+  // Public origin, e.g. "https://agg.example.com": the OIDC redirect URI and the URL hosts pair with.
+  // Unset: taken from the request (X-Forwarded-* from trusted proxies).
+  public static readonly string? BASE_URL = Get("BASE_URL")?.TrimEnd('/');
+
   public static readonly string AUTH_AUTHORITY = Get("AUTH_AUTHORITY") ?? "";
   public static readonly string AUTH_CLIENT_ID = Get("AUTH_CLIENT_ID") ?? "";
   public static readonly string AUTH_CLIENT_SECRET = Get("AUTH_CLIENT_SECRET") ?? "";
@@ -13,6 +20,8 @@ public static class Env {
 
   // Development only: /api/auth/dev-login signs in without OIDC.
   public static readonly bool DEV_LOGIN = Get("AGG_DEV_LOGIN") == "1";
+
+  static bool Flag(string name) => Get(name)?.ToLowerInvariant() is "1" or "true";
 
   static string? Get(string name) {
     var value = Environment.GetEnvironmentVariable(name);

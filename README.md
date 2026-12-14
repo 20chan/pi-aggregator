@@ -41,16 +41,31 @@ pnpm install
 # server on :5400
 cd src/Aggregator.Api
 export AGG_MASTER_KEY=$(openssl rand -base64 32)   # keep it! it decrypts every transcript
-export AUTH_AUTHORITY=https://auth.example.com      # your OIDC issuer
-export AUTH_CLIENT_ID=... AUTH_CLIENT_SECRET=...   # or, locally: export AGG_DEV_LOGIN=1
+export ENABLE_PASSWORD=1                           # and/or ENABLE_OIDC=1, see "Login"; or AGG_DEV_LOGIN=1
 dotnet run
 
 # web on :3400 (proxies /api and /ws to :5400)
 cd packages/frontend && pnpm dev
 ```
 
-OIDC client at your provider (`AUTH_AUTHORITY`): confidential, redirect URI `<origin>/api/auth/callback`
-(`http://localhost:3400/api/auth/callback` for dev).
+## Login
+
+Turn on one or both; the login page shows what is enabled.
+
+- **Username and password** (`ENABLE_PASSWORD=1`). There is no sign-up: create accounts, or
+  reset a forgotten password, on the server. Users change their own password in settings.
+
+  ```sh
+  dotnet run --project src/Aggregator.Api -- user set-password alice          # development
+  docker compose exec backend dotnet Aggregator.Api.dll user set-password alice   # compose
+  ```
+
+- **OIDC** (`ENABLE_OIDC=1`) with `AUTH_AUTHORITY` (the issuer URL), `AUTH_CLIENT_ID` and
+  `AUTH_CLIENT_SECRET`: a confidential client with redirect URI `<origin>/api/auth/callback`
+  (`http://localhost:3400/api/auth/callback` for dev). When OIDC is the only method, the app goes
+  straight to the provider.
+
+Share a machine with a teammate by their email (OIDC) or username (password).
 
 ## Connect a machine
 
@@ -123,8 +138,11 @@ theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwr
 |---|---|---|
 | `AGG_MASTER_KEY` | — (required) | 32 bytes base64; wraps every user's data key |
 | `AGG_DB_DIR` | `../../db` | `root.db`, `users/*.db`, `artifacts/` |
-| `AUTH_AUTHORITY` | — (required with a client id) | OIDC issuer URL |
+| `ENABLE_PASSWORD` | — | `1` turns on username and password login |
+| `ENABLE_OIDC` | — | `1` turns on OIDC login; needs the three `AUTH_*` below |
+| `AUTH_AUTHORITY` | — | OIDC issuer URL |
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | — | OIDC client |
+| `BASE_URL` | from the request | public origin, e.g. `https://agg.example.com` (no path): the OIDC redirect URI and the URL in the pairing instructions |
 | `AGG_THEME_DIR` | `./theme` | compose only: directory with `custom.css`, mounted into `web` |
 | `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |
 | `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |
@@ -133,7 +151,7 @@ theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwr
 ## Production (docker compose)
 
 ```sh
-cp .env.example .env      # fill in AGG_MASTER_KEY, AUTH_CLIENT_ID, AUTH_CLIENT_SECRET
+cp .env.example .env      # fill in AGG_MASTER_KEY and a login method
 docker compose up -d --build
 ```
 

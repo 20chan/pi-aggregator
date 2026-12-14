@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HostsRouteImport } from './routes/hosts'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SHostIdSessionIdRouteImport } from './routes/s.$hostId.$sessionId'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const HostsRoute = HostsRouteImport.update({
   id: '/hosts',
   path: '/hosts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -38,12 +44,14 @@ const SHostIdSessionIdRoute = SHostIdSessionIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/hosts': typeof HostsRoute
+  '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
   '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/hosts': typeof HostsRoute
+  '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
   '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
 }
@@ -51,20 +59,28 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/hosts': typeof HostsRoute
+  '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
   '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/hosts' | '/settings' | '/s/$hostId/$sessionId'
+  fullPaths: '/' | '/hosts' | '/login' | '/settings' | '/s/$hostId/$sessionId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/hosts' | '/settings' | '/s/$hostId/$sessionId'
-  id: '__root__' | '/' | '/hosts' | '/settings' | '/s/$hostId/$sessionId'
+  to: '/' | '/hosts' | '/login' | '/settings' | '/s/$hostId/$sessionId'
+  id:
+    | '__root__'
+    | '/'
+    | '/hosts'
+    | '/login'
+    | '/settings'
+    | '/s/$hostId/$sessionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HostsRoute: typeof HostsRoute
+  LoginRoute: typeof LoginRoute
   SettingsRoute: typeof SettingsRoute
   SHostIdSessionIdRoute: typeof SHostIdSessionIdRoute
 }
@@ -83,6 +99,13 @@ declare module '@tanstack/react-router' {
       path: '/hosts'
       fullPath: '/hosts'
       preLoaderRoute: typeof HostsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -105,6 +128,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HostsRoute: HostsRoute,
+  LoginRoute: LoginRoute,
   SettingsRoute: SettingsRoute,
   SHostIdSessionIdRoute: SHostIdSessionIdRoute,
 }

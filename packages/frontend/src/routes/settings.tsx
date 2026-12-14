@@ -1,9 +1,15 @@
 import { Box } from '@pi-aggregator/design/components';
 import { Page } from '@pi-aggregator/design/layouts';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { meQueryOptions } from '#/components/queries';
 import { NotificationsBox } from '#/components/settings/NotificationsBox';
+import { PasswordBox } from '#/components/settings/PasswordBox';
 import { buttonClass, inputClass } from '#/components/ui';
 import { logout, setRetention } from '#/lib/api';
 
@@ -12,7 +18,7 @@ export const Route = createFileRoute('/settings')({
 });
 
 function RouteComponent() {
-  const { me } = Route.useRouteContext();
+  const me = useSuspenseQuery(meQueryOptions).data;
   const queryClient = useQueryClient();
   const [forever, setForever] = useState(me.retentionDays === null);
   const [days, setDays] = useState(me.retentionDays ?? 90);
@@ -45,6 +51,7 @@ function RouteComponent() {
           log out
         </button>
       </Box>
+      {me.password && <PasswordBox />}
       <NotificationsBox />
       <Box>
         <Box.Header title="transcript retention" uppercase />

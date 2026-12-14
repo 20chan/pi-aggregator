@@ -11,6 +11,7 @@ import {
   makeAgentDir,
   REPO,
   type Rpc,
+  serverCli,
   startPi,
   startServer,
   Web,
@@ -1181,6 +1182,71 @@ try {
     await assert.rejects(bob.req('GET', firstBase()), /404/);
     await waitFor('stream closed', async () => sse.done, 30_000);
   });
+
+  await step(
+    'password login: CLI account, change password, share by username',
+    async () => {
+      assert.deepEqual(
+        await new Web(server.url).req('GET', '/api/auth/config'),
+        {
+          oidc: false,
+          password: true,
+          dev: true,
+          baseUrl: null,
+        },
+      );
+      const cli = serverCli(
+        server.dbDir,
+        ['user', 'set-password', 'Carol'],
+        'first-password\n',
+      );
+      assert.equal(cli.status, 0, cli.stderr);
+      const login = (username: string, password: string) =>
+        fetch(`${server.url}/api/auth/password`, {
+          method: 'POST',
+          headers: {
+            'X-Requested-With': 'agg',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ username, password }),
+        });
+      assert.equal((await login('carol', 'wrong-password')).status, 401);
+      assert.equal((await login('nobody', 'first-password')).status, 401);
+      const ok = await login('carol', 'first-password');
+      assert.equal(ok.status, 204);
+      const carol = new Web(server.url);
+      carol.cookie = (ok.headers.get('set-cookie') ?? '').split(';')[0];
+      const me = await carol.req<{ name: string; password: boolean }>(
+        'GET',
+        '/api/me',
+      );
+      assert.deepEqual([me.name, me.password], ['Carol', true]);
+
+      await assert.rejects(
+        carol.req('PUT', '/api/me/password', {
+          current: 'not-it-at-all',
+          next: 'second-password',
+        }),
+        /400/,
+      );
+      await carol.req('PUT', '/api/me/password', {
+        current: 'first-password',
+        next: 'second-password',
+      });
+      assert.equal((await login('carol', 'first-password')).status, 401);
+      assert.equal((await login('CAROL', 'second-password')).status, 204);
+
+      await web.req('PUT', `/api/hosts/${hostId()}/shares`, {
+        email: 'carol',
+        level: 'read',
+      });
+      const shared = await carol.req<{ access: string }[]>(
+        'GET',
+        '/api/sessions',
+      );
+      assert.ok(shared.some((s) => s.access === 'read'));
+    },
+  );
 } finally {
   daemon?.kill('SIGTERM');
   pi?.stop();

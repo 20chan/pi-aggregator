@@ -53,11 +53,13 @@ public record struct User(
     return reader.Read() ? Read(reader) : null;
   }
 
-  public static async Task<User?> GetByEmail(string email) {
+  // Password users have no email; teammates find them by username.
+  public static async Task<User?> GetByEmailOrUsername(string query) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();
-    command.CommandText = $"SELECT {COLUMNS} FROM user WHERE email = $email COLLATE NOCASE";
-    command.Parameters.AddWithValue("$email", email);
+    command.CommandText = $"SELECT {COLUMNS} FROM user WHERE (email <> '' AND email = $query COLLATE NOCASE) OR sub = $sub";
+    command.Parameters.AddWithValue("$query", query);
+    command.Parameters.AddWithValue("$sub", Password.Sub(query));
 
     using var reader = await command.ExecuteReaderAsync();
     return reader.Read() ? Read(reader) : null;
@@ -82,6 +84,33 @@ public record struct User(
     command.CommandText = "UPDATE user SET retentionDays = $days WHERE id = $id";
     command.Parameters.AddWithValue("$id", id);
     command.Parameters.AddWithValue("$days", days.HasValue ? days.Value : DBNull.Value);
+    await command.ExecuteNonQueryAsync();
+  }
+
+  public static async Task<(User user, string? hash)?> GetWithPasswordHash(string sub) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = $"SELECT {COLUMNS}, passwordHash FROM user WHERE sub = $sub";
+    command.Parameters.AddWithValue("$sub", sub);
+
+    using var reader = await command.ExecuteReaderAsync();
+    return reader.Read() ? (Read(reader), reader.IsDBNull(6) ? null : reader.GetString(6)) : null;
+  }
+
+  public static async Task<string?> GetPasswordHash(string id) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT passwordHash FROM user WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    return await command.ExecuteScalarAsync() as string;
+  }
+
+  public static async Task SetPasswordHash(string id, string hash) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE user SET passwordHash = $hash WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$hash", hash);
     await command.ExecuteNonQueryAsync();
   }
 

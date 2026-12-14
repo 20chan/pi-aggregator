@@ -362,6 +362,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D33 | Follow-ups live in a plugin-held queue (terminal Alt+Enter is taken over via `input` → `handled`); steering stays in pi | Users must edit/reorder/remove queued prompts from the web; pi's extension API can't touch its own queue. Cost: pi's dequeue key doesn't see them (`/agg dequeue` does) |
 | D34 | The session view loads from the end: newest 30 entries, older pages of 40 when the reader nears the top, a window around a prompt picked from the list (gaps fill from the reader's side); a prompt index (`entries?role=user`) keeps the prompt list complete. Scroll position is kept by manual anchoring (`overflow-anchor: none`); markdown is memoized | Rendering markdown, not fetching, was the cost: an 1,800-entry session (8 MB) took 9.7-17 s to show its last reply, now ~0.15 s. Safari has no scroll anchoring, and Chrome's would double-correct |
 | D35 | No personal domains or paths in the repo or its history; the OIDC issuer comes only from `AUTH_AUTHORITY` | The repo is public; the deployment keeps its issuer in the gitignored `.env` |
+| D36 | Login methods are opt-in (`ENABLE_OIDC`, `ENABLE_PASSWORD`); password accounts come only from the server CLI (`user set-password`), PBKDF2-SHA256 600k from the stdlib; `BASE_URL` (origin only) fixes the OIDC redirect URI and pairing URL | Self-hosters without an IdP; no open sign-up; no new dependency; subpath hosting would need router/proxy/service-worker changes |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -371,6 +372,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · auth · Username/password login (CLI-created accounts, change in settings, rate-limited, share by username), OIDC behind `ENABLE_OIDC`, `/login` page, `BASE_URL`; e2e step added. Deployments must now set `ENABLE_OIDC=1`.
 - 2026-12-14 · ops · Removed personal domains/paths from files and the whole history (rewritten, force pushed); `AUTH_AUTHORITY` now required with a client id, no default.
 - 2026-12-14 · docs/UI · README preview as desktop/mobile pairs, session preview with an image; transcript stays pinned to the end when an image grows the page (only scrolling up unpins).
 - 2026-12-14 · docs · README previews (sessions, session, hosts on desktop; sessions, session on mobile) in docs/images, from a scripted demo; fixed numbered-list markers spilling left (pl-[4ch]) and the squeezed offline host row on mobile.
