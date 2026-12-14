@@ -1,0 +1,21 @@
+/*
+ * Copy to theme/custom.css (gitignored). docker compose mounts this directory into the web
+ * container, and the app loads /theme/custom.css after its own styles; reload the page to apply.
+ * Unlayered rules here win over the app's theme, so plain :root variables are enough.
+ */
+
+/* A web font: @imports must come first in the file. */
+/* @import url("https://example.com/fonts/my-mono/stylesheet.css"); */
+
+:root {
+  /* --font-main: "My Mono", ui-monospace, monospace; */
+
+  /* Light palette (defaults shown). */
+  /* --color-bg: #e7e2db; */
+  /* --color-fg: #1f1d1a; */
+  /* --color-muted: #837d73; */
+  /* --color-red: #a93e41; */
+  /* --color-green: #247424; */
+  /* --color-yellow: #6f6c1b; */
+  /* --color-blue: #3b6399; */
+}

@@ -15,3 +15,6 @@ dist
 # app data (sqlite dbs, encrypted artifacts)
 db/
 src/Aggregator.Api/wwwroot/
+
+# local theme (fonts, colors); see theme/custom.css.example
+theme/custom.css

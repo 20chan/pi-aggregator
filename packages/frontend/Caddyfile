@@ -13,6 +13,16 @@
 		reverse_proxy backend:8080
 	}
 
+	# Mounted by docker compose (./theme); a theme dir without custom.css gets an empty stylesheet.
+	handle /theme/* {
+		root * /srv
+		header Cache-Control "no-cache"
+		@missing not file
+		header @missing Content-Type "text/css; charset=utf-8"
+		respond @missing "" 200
+		file_server
+	}
+
 	handle {
 		root * /srv
 		encode zstd gzip

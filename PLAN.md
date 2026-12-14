@@ -356,6 +356,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D29 | Web prompts go into pi's own queue (`deliverAs` steer/followUp); the server keeps no queue (table dropped). The plugin mirrors pi's queue to the web | User requirement: web and CLI must show and run the same queue. Cost: no per-item edit or reorder; terminal sessions can't be dequeued from the web (extension API limit) |
 | D30 | Resume refuses when the session is live in the aggregator (returns it instead) or another pi process runs in that cwd (Linux `/proc`; "resume anyway" overrides) | Two pi processes on one session file diverge silently and can corrupt its tree; pi keeps no lock or open fd to detect it properly |
 | D31 | Session names live in pi (`setName` → `pi.setSessionName`, same as `/name`); the web only names offline sessions on the server, and hands that name to pi when the session next connects unless pi already has one | One name for terminal and web, like the queue (D29); pi stays the source of truth |
+| D32 | No remote fonts in the repo; the default is the system monospace stack. A deployment's own fonts and colors go in a gitignored `theme/custom.css`, mounted into `web` by compose and linked last in `index.html` | The previous font came from a personal CDN; self-hosters shouldn't load anyone's fonts by default |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -365,6 +366,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · deploy · Personal font CDN removed from the whole history (rebased M0). Fonts/colors now come from a local `theme/custom.css` mounted by compose (D32).
 - 2026-12-14 · UI · Status is the first column in Sessions. Sessions can be renamed from the session header (✎); live ones through pi itself (`/name` in the terminal shows on the web too), offline ones adopted by pi on resume (D31). e2e 36/36 (sources and bundle).
 - 2026-12-14 · UI · Pinned prompt: hidden whenever any prompt is visible between header and composer; compact (text-sm, 2 lines, tight padding), number aligned with the text, ▾/▴ to expand with line breaks kept.
 - 2026-12-14 · UI · Pinned prompt: while reading an answer, its prompt stays pinned under the header (zero-height sticky overlay, so pinning/collapsing never shifts the page); long prompts collapse to ~3 lines with "more", tap to expand.

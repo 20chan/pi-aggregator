@@ -79,6 +79,17 @@ dotnet build Aggregator.slnx && node packages/plugin/test/e2e/run.ts   # real pi
 AGG_E2E_DIST=1 node packages/plugin/test/e2e/run.ts                     # same, against the bundle
 ```
 
+### Theme (fonts, colors)
+
+The web container serves `./theme/custom.css` (gitignored), loaded after the app's own styles:
+
+```sh
+cp theme/custom.css.example theme/custom.css   # then edit: @import a web font, set --font-main, colors
+```
+
+Changes apply on reload, with no rebuild. Point `AGG_THEME_DIR` at another directory to keep the
+theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwroot/theme/custom.css`.
+
 ## Environment
 
 | Variable | Default | |
@@ -87,6 +98,7 @@ AGG_E2E_DIST=1 node packages/plugin/test/e2e/run.ts                     # same, 
 | `AGG_DB_DIR` | `../../db` | `root.db`, `users/*.db`, `artifacts/` |
 | `AUTH_AUTHORITY` | `https://auth.example.com` | OIDC issuer |
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | — | OIDC client |
+| `AGG_THEME_DIR` | `./theme` | compose only: directory with `custom.css`, mounted into `web` |
 | `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |
 | `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |
 | `AGG_VAPID_SUBJECT` | `mailto:admin@localhost` | contact for Web Push services; set a real `mailto:` |

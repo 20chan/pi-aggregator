@@ -11,6 +11,9 @@ services:
     #   agg.example.com { reverse_proxy 127.0.0.1:5400 }
     ports:
       - 127.0.0.1:5400:8080
+    volumes:
+      # Custom CSS (fonts, colors): ./theme/custom.css, see theme/custom.css.example.
+      - ${AGG_THEME_DIR:-./theme}:/srv/theme:ro
 
   backend:
     build:
