@@ -645,6 +645,45 @@ try {
     assert.ok(!(await managedTexts()).some(([, , t]) => t === 'from daemon'));
   });
 
+  await step(
+    'closed sessions on disk: listed with titles, imported without starting pi',
+    async () => {
+      const list = await web.req<
+        { file: string; id: string; title?: string }[]
+      >('GET', `/api/hosts/${hostId()}/resumable`);
+      const old = list.find((s) => s.id === firstSession());
+      assert.equal(old?.title, 'hello there');
+      await assert.rejects(
+        web.req('POST', `/api/hosts/${hostId()}/import`, {
+          sessionFile: '/etc/passwd',
+        }),
+        /502.*not a pi session file/,
+      );
+      const r = await web.req<{ sessionId: string }>(
+        'POST',
+        `/api/hosts/${hostId()}/import`,
+        {
+          sessionFile: old?.file,
+        },
+      );
+      assert.equal(r.sessionId, firstSession());
+      const s = await web.req<Summary & { title: string }>(
+        'GET',
+        `/api/hosts/${hostId()}/sessions/${firstSession()}`,
+      );
+      assert.ok(
+        !s.connected && s.status === 'offline',
+        'import does not start pi',
+      );
+      assert.equal(s.title, 'hello there');
+      assert.ok(
+        (await managedTexts(firstSession())).some(
+          ([, , t]) => t === 'echo: hello there',
+        ),
+      );
+    },
+  );
+
   await step('resume a closed session file from the web', async () => {
     const list = await web.req<{ file: string; id: string }[]>(
       'GET',

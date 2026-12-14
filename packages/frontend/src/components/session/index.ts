@@ -1,6 +1,7 @@
 export * from './Composer';
 export * from './ForkButton';
 export * from './QueuePanel';
+export * from './ResumeButton';
 export * from './SessionBaseContext';
 export * from './SessionControls';
 export * from './SessionHeader';

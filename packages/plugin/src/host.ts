@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-import { open, readdir, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type {
-  ResumableSession,
-  ServerMessage,
-  SpawnResult,
-  UiRequest,
-  UiResponse,
+import {
+  type ImportedSession,
+  MAX_FRAME_BYTES,
+  type PiEntry,
+  type ResumableSession,
+  type ServerMessage,
+  type SpawnResult,
+  type UiRequest,
+  type UiResponse,
 } from '@pi-aggregator/protocol';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
+import { firstUserText } from './mirror.ts';
 import { RpcProcess, type RpcRecord } from './rpc.ts';
+import { sanitizeEntry } from './sanitize.ts';
 
 const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
@@ -22,6 +27,8 @@ Env: PI_AGG_PI_BIN (default: pi).`;
 
 const DIALOGS = new Set(['select', 'confirm', 'input', 'editor']);
 const MAX_RESUMABLE = 200;
+const SUMMARY_CHUNK = 64 * 1024;
+const SUMMARY_SCAN_BYTES = 1024 * 1024;
 
 interface Managed {
   rpc: RpcProcess;
@@ -97,6 +104,8 @@ class HostDaemon {
     switch (message.type) {
       case 'listResumable':
         return await this.listResumable();
+      case 'readSession':
+        return await readSession(this.sessionFile(message.file));
       case 'spawn':
         return await this.spawn(message.cwd, message.sessionFile);
       case 'stop': {
@@ -289,38 +298,109 @@ class HostDaemon {
 
     const result: ResumableSession[] = [];
     for (const { file, mtime } of files.slice(0, MAX_RESUMABLE)) {
-      const header = await readHeader(file);
-      if (header) {
+      const summary = await readSummary(file);
+      if (summary) {
         result.push({
           file,
-          id: header.id,
-          cwd: header.cwd,
+          ...summary,
           modifiedAt: new Date(mtime).toISOString(),
         });
       }
     }
     return result;
   }
+
+  /** Only pi's own top-level session files; the web must not pick arbitrary files to read. */
+  private sessionFile(file: string) {
+    const root = join(agentDir(), 'sessions');
+    const path = resolve(file);
+    if (!path.startsWith(`${root}/`) || !path.endsWith('.jsonl')) {
+      throw new Error('not a pi session file');
+    }
+    return path;
+  }
 }
 
-async function readHeader(file: string) {
+/** Header, plus the first user message, which comes after the (large) system message. */
+async function readSummary(file: string) {
   const handle = await open(file, 'r');
   try {
-    const buffer = Buffer.alloc(64 * 1024);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    const line = buffer.subarray(0, bytesRead).toString('utf8').split('\n')[0];
-    const header = JSON.parse(line) as {
-      type?: string;
-      id?: string;
-      cwd?: string;
-    };
-    return header.type === 'session' && header.id
-      ? { id: header.id, cwd: header.cwd ?? '' }
-      : null;
-  } catch {
-    return null;
+    let text = '';
+    let header: { id: string; cwd: string } | null = null;
+    for (let offset = 0; offset < SUMMARY_SCAN_BYTES; offset += SUMMARY_CHUNK) {
+      const buffer = Buffer.alloc(SUMMARY_CHUNK);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+      text += buffer.subarray(0, bytesRead).toString('utf8');
+      const lines = text.split('\n');
+      text = bytesRead < SUMMARY_CHUNK ? '' : (lines.pop() ?? '');
+      for (const line of lines) {
+        const record = parseLine(line);
+        if (!header) {
+          if (record?.type !== 'session' || typeof record.id !== 'string') {
+            return null;
+          }
+          header = { id: record.id, cwd: String(record.cwd ?? '') };
+          continue;
+        }
+        const title =
+          record?.type === 'message'
+            ? firstUserText(record.message)
+            : undefined;
+        if (title) {
+          return { ...header, title };
+        }
+      }
+      if (bytesRead < SUMMARY_CHUNK) {
+        break;
+      }
+    }
+    return header;
   } finally {
     await handle.close();
+  }
+}
+
+async function readSession(file: string): Promise<ImportedSession> {
+  const lines = (await readFile(file, 'utf8')).split('\n');
+  const header = parseLine(lines[0] ?? '');
+  if (header?.type !== 'session' || typeof header.id !== 'string') {
+    throw new Error('not a pi session file');
+  }
+  const session: ImportedSession['session'] = {
+    id: header.id,
+    cwd: String(header.cwd ?? ''),
+  };
+  const entries: PiEntry[] = [];
+  for (const line of lines.slice(1)) {
+    const record = parseLine(line) as PiEntry | null;
+    if (!record || typeof record.id !== 'string') {
+      continue;
+    }
+    if (record.type === 'model_change') {
+      session.model = `${record.provider}/${record.modelId}`;
+    } else if (record.type === 'thinking_level_change') {
+      session.thinking = String(record.thinkingLevel);
+    } else if (record.type === 'session_info') {
+      session.name = (record.name as string | undefined) || undefined;
+    }
+    session.title ??=
+      record.type === 'message' ? firstUserText(record.message) : undefined;
+    entries.push(sanitizeEntry(record));
+  }
+  // pi's leaf after loading a file is its last entry.
+  session.leafId = entries.at(-1)?.id ?? null;
+  const result = { session, entries };
+  if (JSON.stringify(result).length > MAX_FRAME_BYTES - 64 * 1024) {
+    throw new Error('session is too large to import; resume it instead');
+  }
+  return result;
+}
+
+function parseLine(line: string): Record<string, unknown> | null {
+  try {
+    return line.trim() ? JSON.parse(line) : null;
+  } catch {
+    return null;
   }
 }
 

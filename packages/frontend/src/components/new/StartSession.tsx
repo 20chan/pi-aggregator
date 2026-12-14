@@ -2,9 +2,10 @@ import { Box } from '@pi-aggregator/design/components';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { fetchResumable, spawnSession, waitForSession } from '#/lib/api';
+import { spawnSession, waitForSession } from '#/lib/api';
 import type { HostSummary } from '#/lib/dtos';
 import { formatAgo, shortPath } from '#/lib/utils';
+import { resumableQueryOptions } from '../queries';
 import { buttonClass, inputClass } from '../ui';
 
 export function StartSession({ hosts }: { hosts: HostSummary[] }) {
@@ -14,8 +15,7 @@ export function StartSession({ hosts }: { hosts: HostSummary[] }) {
   const navigate = useNavigate();
 
   const resumable = useQuery({
-    queryKey: ['resumable', hostId],
-    queryFn: () => fetchResumable(hostId),
+    ...resumableQueryOptions(hostId),
     enabled: hostId !== '',
   });
   const start = useMutation({

@@ -7,6 +7,7 @@ import {
   Composer,
   ForkContext,
   QueuePanel,
+  ResumeButton,
   SessionBaseContext,
   SessionControls,
   SessionHeader,
@@ -58,6 +59,9 @@ function RouteComponent() {
                   key={stream.state.uiRequest.id}
                   request={stream.state.uiRequest}
                 />
+              )}
+              {stream.state && !stream.state.connected && (
+                <ResumeButton summary={summary} />
               )}
               <QueuePanel base={base} queue={stream.queue} />
               <Composer

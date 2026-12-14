@@ -125,6 +125,8 @@ export type ServerMessage =
   | { type: 'readFile'; reqId: string; sessionId: string; path: string }
   // host daemon (M5)
   | { type: 'listResumable'; reqId: string }
+  /** Result data: `ImportedSession`. */
+  | { type: 'readSession'; reqId: string; file: string }
   | { type: 'spawn'; reqId: string; cwd: string; sessionFile?: string }
   | { type: 'stop'; reqId: string; sessionId: string }
   | { type: 'fork'; reqId: string; sessionId: string; entryId: string }
@@ -160,7 +162,15 @@ export interface ResumableSession {
   file: string;
   id: string;
   cwd: string;
+  /** First user message, truncated. */
+  title?: string;
   modifiedAt: string;
+}
+
+/** A closed session read from disk, to mirror without starting pi. */
+export interface ImportedSession {
+  session: SessionInfo;
+  entries: PiEntry[];
 }
 
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024;

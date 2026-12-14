@@ -307,6 +307,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - [x] `pi-agg host`: start or resume sessions via `pi --mode rpc`; dialogs forwarded to the web; fork-edit; stop
 - [x] `/new` page (host, cwd with recent dirs, resume list); dialog panel; "edit" on sent prompts; stop process
 - [x] Plugin + daemon bundled with rolldown (`dist/`); e2e runs against sources and the bundle
+- [x] Closed sessions on disk listed under each daemon host in Sessions (title = first prompt); opening one imports it read-only; "resume on host" on offline sessions
 - **Done when:** an agent is started from the phone on a machine with no pi open.
 
 **M6: team sharing**
@@ -344,6 +345,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D24 | No access → 404 (host "doesn't exist"); some access but too little → 403 | Ids don't leak to strangers; teammates get a clear reason |
 | D25 | Shared users read through the owner's DEK on the server; nothing is re-encrypted per viewer | The server already holds every DEK (§5.3 threat model); per-viewer keys would only add copies |
 | D26 | Docker: `web` (SPA on Caddy, proxies `/api` + `/ws`) and `backend` (API, `/data` volume, not published). Caddy trusts `X-Forwarded-*` from private ranges; the backend trusts the compose network, pinned to `AGG_SUBNET`. Data-protection keys persisted in `/data/keys` | One origin for cookie/CSRF/SSE; the https scheme must survive host proxy → web → backend, and docker picks bridge ranges unpredictably; keys in the container home dir were lost on restart. The keys sit unencrypted next to the dbs, so treat the volume as secret |
+| D27 | Closed sessions on disk are listed live from the daemon and imported only when opened (`readSession`, top-level files under `<agentDir>/sessions` only); imports keep the last entry's time as `updatedAt` | Uploading every old transcript up front would copy a whole history nobody asked to share; opening is the consent. Terminal-only hosts (no daemon) can't list disk sessions |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -353,6 +355,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M5 · Sessions list shows each daemon host's closed sessions ("on disk"); open = read-only import, then "resume on host". e2e 29/29 (sources and bundle).
 - 2026-12-14 · M5 · `pnpm --filter pi-aggregator host` runs the daemon from a clone via tsx (no build step); README and systemd unit use it.
 - 2026-12-14 · deploy · Split into `web` (Caddy + SPA) and `backend` images in compose (D26). Checked through Caddy: SPA fallback + cache headers, https redirect URI across two proxy hops, pi WebSocket, live SSE deltas, login + data surviving a backend restart.
 - 2026-12-14 · deploy · Dockerfile + docker-compose.yml + .env.example. Fixed two things only a container exposed: login keys not persisted, forwarded headers untrusted from the docker gateway. Checked in the container: SPA, https redirect URI behind a proxy, host pi mirroring, data and login surviving a restart.

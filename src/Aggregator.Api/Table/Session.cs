@@ -46,11 +46,11 @@ public record struct Session(
     );
   }
 
-  public static async Task Upsert(string userId, Session session) {
+  public static async Task Upsert(string userId, Session session, DateTime? updatedAt = null) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
     command.CommandText = $@"INSERT INTO session ({COLUMNS})
-      VALUES ($id, $hostId, $parentSessionId, $runId, $status, $model, $thinking, $leafId, $enc, $now, $now)
+      VALUES ($id, $hostId, $parentSessionId, $runId, $status, $model, $thinking, $leafId, $enc, $now, $updatedAt)
       ON CONFLICT (id) DO UPDATE SET
         hostId = excluded.hostId, parentSessionId = excluded.parentSessionId, runId = excluded.runId,
         status = excluded.status, model = excluded.model, thinking = excluded.thinking,
@@ -65,6 +65,7 @@ public record struct Session(
     command.Parameters.AddWithValue("$leafId", (object?)session.leafId ?? DBNull.Value);
     command.Parameters.AddWithValue("$enc", Crypto.SealJson(userId, $"session:{session.id}", new Secret(session.name, session.cwd, session.title)));
     command.Parameters.AddWithValue("$now", Database.Now());
+    command.Parameters.AddWithValue("$updatedAt", updatedAt.HasValue ? Database.Time(updatedAt.Value) : Database.Now());
     await command.ExecuteNonQueryAsync();
   }
 

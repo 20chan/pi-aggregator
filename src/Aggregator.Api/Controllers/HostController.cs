@@ -127,6 +127,35 @@ public class HostController: Controller {
     return Ok(await Audit.ListForHost(host.id, 200));
   }
 
+  public record ImportRequest([Required] string sessionFile);
+
+  // Mirrors a closed session file read-only, without starting pi (it shows as offline).
+  [HttpPost("{id}/import")]
+  public async Task<IActionResult> Import(string id, [FromBody] ImportRequest req) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var result = await RequireDaemon(host.id).Request(new JsonObject {
+      ["type"] = "readSession",
+      ["file"] = req.sessionFile,
+    }, TimeSpan.FromSeconds(60));
+
+    var session = HostSocket.ToSession(host.id, result.GetProperty("session")) with { status = Session.OFFLINE };
+    if (HostHub.Get(host.userId, session.id) != null) {
+      return Ok(new { sessionId = session.id });
+    }
+
+    var entries = result.GetProperty("entries").EnumerateArray().ToArray();
+    var lastActivity = entries.Length > 0 && entries[^1].TryGetProperty("timestamp", out var ts) && ts.TryGetDateTime(out var t)
+      ? t.ToUniversalTime()
+      : DateTime.UtcNow;
+    await Session.Upsert(host.userId, session, lastActivity);
+    foreach (var entry in entries) {
+      await Entry.Insert(host.userId, session.id, await Artifact.ExtractImages(host.userId, session.id, entry));
+    }
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "import");
+    HostSocket.PublishHost(host.id, "session", session.id);
+    return Ok(new { sessionId = session.id });
+  }
+
   static HostConnection RequireDaemon(string hostId) =>
     HostHub.Daemon(hostId) ?? throw new HttpError(409, "no pi-agg host daemon is running on this machine");
 

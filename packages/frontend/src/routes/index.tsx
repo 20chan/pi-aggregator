@@ -1,7 +1,11 @@
 import { Page } from '@pi-aggregator/design/layouts';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { hostsQueryOptions, sessionsQueryOptions } from '#/components/queries';
+import {
+  hostsQueryOptions,
+  resumableQueryOptions,
+  sessionsQueryOptions,
+} from '#/components/queries';
 import { SessionList, useHostEvents } from '#/components/sessions';
 
 export const Route = createFileRoute('/')({
@@ -18,10 +22,15 @@ function RouteComponent() {
   const { data: sessions } = useSuspenseQuery(sessionsQueryOptions);
   const { data: hosts } = useSuspenseQuery(hostsQueryOptions);
   useHostEvents();
+  const daemonHosts = hosts.filter((h) => h.daemon && h.access === 'owner');
+  const disk = useQueries({
+    queries: daemonHosts.map((h) => resumableQueryOptions(h.id)),
+  });
+  const onDisk = new Map(daemonHosts.map((h, i) => [h.id, disk[i].data ?? []]));
 
   return (
     <Page>
-      <SessionList hosts={hosts} sessions={sessions} />
+      <SessionList hosts={hosts} sessions={sessions} onDisk={onDisk} />
     </Page>
   );
 }

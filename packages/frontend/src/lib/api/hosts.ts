@@ -35,3 +35,10 @@ export const unshareHost = (hostId: string, userId: string) =>
 
 export const fetchAudit = (hostId: string) =>
   api<AuditEntry[]>(`/api/hosts/${hostId}/audit`);
+
+/** Mirrors a closed session file read-only (no pi process is started). */
+export const importSession = (hostId: string, sessionFile: string) =>
+  api<{ sessionId: string }>(`/api/hosts/${hostId}/import`, {
+    method: 'POST',
+    body: { sessionFile },
+  });

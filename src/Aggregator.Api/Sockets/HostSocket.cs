@@ -188,7 +188,7 @@ public static class HostSocket {
   static bool IsDaemonOf(HostConnection connection, LiveSession live) =>
     connection.daemon && live.connection.managedBy == connection.processId && live.connection.host.id == connection.host.id;
 
-  static Session ToSession(string hostId, JsonElement info) {
+  public static Session ToSession(string hostId, JsonElement info) {
     string? Str(string name) => info.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     return new Session(
       Str("id") ?? throw new InvalidDataException("session without id"),

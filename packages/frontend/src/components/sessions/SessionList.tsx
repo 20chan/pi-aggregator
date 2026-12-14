@@ -1,8 +1,10 @@
 import { Box } from '@pi-aggregator/design/components';
+import type { ResumableSession } from '@pi-aggregator/protocol';
 import { Link } from '@tanstack/react-router';
 import type { HostSummary, SessionSummary } from '#/lib/dtos';
 import { formatAgo, sessionLabel } from '#/lib/utils';
 import { StatusDot } from '../session/SessionHeader';
+import { DiskSessions } from './DiskSessions';
 
 function SessionRow({
   session,
@@ -53,9 +55,11 @@ function SessionRow({
 export interface SessionListProps {
   hosts: HostSummary[];
   sessions: SessionSummary[];
+  /** Closed sessions on disk by host id, from hosts running the daemon. */
+  onDisk: Map<string, ResumableSession[]>;
 }
 
-export function SessionList({ hosts, sessions }: SessionListProps) {
+export function SessionList({ hosts, sessions, onDisk }: SessionListProps) {
   const ids = new Set(sessions.map((s) => s.id));
   const childrenOf = new Map<string, SessionSummary[]>();
   for (const s of sessions) {
@@ -71,8 +75,18 @@ export function SessionList({ hosts, sessions }: SessionListProps) {
   );
   const hostNames = new Map(hosts.map((h) => [h.id, h]));
   const byHost = Map.groupBy(roots, (s) => s.hostId);
+  const unmirrored = new Map<string, ResumableSession[]>();
+  for (const [hostId, list] of onDisk) {
+    const rest = list.filter((s) => !ids.has(s.id));
+    if (rest.length > 0) {
+      unmirrored.set(hostId, rest);
+      if (!byHost.has(hostId)) {
+        byHost.set(hostId, []);
+      }
+    }
+  }
 
-  if (sessions.length === 0) {
+  if (byHost.size === 0) {
     return (
       <p className="text-muted">
         No sessions yet. Connect a machine on the{' '}
@@ -96,7 +110,7 @@ export function SessionList({ hosts, sessions }: SessionListProps) {
                   <span className={host?.online ? 'text-green' : 'text-muted'}>
                     ●
                   </span>
-                  {list[0].hostName}
+                  {host?.name ?? list[0]?.hostName}
                   {host && host.access !== 'owner' && (
                     <span className="font-normal text-muted">
                       {host.ownerName}'s
@@ -115,6 +129,10 @@ export function SessionList({ hosts, sessions }: SessionListProps) {
                 />
               ))}
             </ul>
+            <DiskSessions
+              hostId={hostId}
+              sessions={unmirrored.get(hostId) ?? []}
+            />
           </Box>
         );
       })}
