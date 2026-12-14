@@ -370,6 +370,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · docs/UI · README preview as desktop/mobile pairs, session preview with an image; transcript stays pinned to the end when an image grows the page (only scrolling up unpins).
 - 2026-12-14 · docs · README previews (sessions, session, hosts on desktop; sessions, session on mobile) in docs/images, from a scripted demo; fixed numbered-list markers spilling left (pl-[4ch]) and the squeezed offline host row on mobile.
 - 2026-12-14 · UI · Nav back to plain theme text (no icons, normal size); artifacts moved out of session details into an "artifacts (n)" sheet next to "prompts (n)"; both sheets portaled to body (the sticky composer's z-10 hid them under the session bar).
 - 2026-12-14 · UI · Polish: header icons/title share one size and center line; nav with icons, active state, mobile drawer with backdrop and account footer; session details as an aligned label/value list without shadows (pinned prompt flat too). Vendored design diverges from example.com, listed in packages/design/README.md.

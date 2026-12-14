@@ -5,16 +5,40 @@ on any machine. A pi extension connects out to the aggregator server; you log in
 
 Design, milestones and code style: [PLAN.md](PLAN.md).
 
-![Sessions from every machine in one list](docs/images/sessions-desktop.png)
+## Preview
 
-![A session: prompt list, transcript with tool calls, composer](docs/images/session-desktop.png)
+### Sessions
 
-![Connected machines, one running the host daemon](docs/images/hosts-desktop.png)
+Every pi on every machine in one list: live status, host, directory, subagent children, and
+sessions that exist only on disk.
 
-<p>
-  <img src="docs/images/sessions-mobile.png" alt="Session list on a phone" width="280">
-  <img src="docs/images/session-mobile.png" alt="A session on a phone" width="280">
-</p>
+<table>
+  <tr><th>Desktop</th><th>Mobile</th></tr>
+  <tr>
+    <td><img src="docs/images/sessions-desktop.png" alt="Session list on desktop" width="600"></td>
+    <td><img src="docs/images/sessions-mobile.png" alt="Session list on a phone" width="170"></td>
+  </tr>
+</table>
+
+### Session
+
+The mirrored transcript with tool calls, images and markdown, the prompt list, model and
+thinking controls, and a composer that sends into pi's own queue.
+
+<table>
+  <tr><th>Desktop</th><th>Mobile</th></tr>
+  <tr>
+    <td><img src="docs/images/session-desktop.png" alt="A session on desktop" width="600"></td>
+    <td><img src="docs/images/session-mobile.png" alt="A session on a phone" width="170"></td>
+  </tr>
+</table>
+
+### Hosts
+
+Pair a machine with a one-time code, see which are online or run the host daemon, and share a
+machine with teammates.
+
+<img src="docs/images/hosts-desktop.png" alt="Connected machines on desktop" width="600">
 
 ## Run (development)
 

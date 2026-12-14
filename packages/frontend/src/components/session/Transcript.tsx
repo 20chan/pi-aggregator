@@ -76,10 +76,17 @@ export function Transcript({
     sticky.current = true;
   }, [stream]);
   useEffect(() => {
+    let lastTop = document.documentElement.scrollTop;
     const onScroll = () => {
       const el = document.documentElement;
-      sticky.current =
-        el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_PX;
+      // Only the reader scrolling up unpins: our own scrollToEnd's event can arrive after an image
+      // grew the page, and must not read as "left the end".
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_PX) {
+        sticky.current = true;
+      } else if (el.scrollTop < lastTop) {
+        sticky.current = false;
+      }
+      lastTop = el.scrollTop;
       anchor.current = findAnchor();
     };
     window.addEventListener('scroll', onScroll, { passive: true });
