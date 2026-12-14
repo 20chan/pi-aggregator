@@ -10,6 +10,10 @@ const DIST = Boolean(process.env.AGG_E2E_DIST);
 const PLUGIN_DIR = join(REPO, 'packages/plugin', DIST ? 'dist' : 'src');
 export const PLUGIN_ENTRY = join(PLUGIN_DIR, DIST ? 'index.js' : 'index.ts');
 export const HOST_ENTRY = join(PLUGIN_DIR, DIST ? 'host.js' : 'host.ts');
+// Run from inside a pi the host daemon started, these would make every test pi claim that daemon.
+delete process.env.PI_AGG_DAEMON;
+delete process.env.PI_AGG_PLUGIN;
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function waitFor<T>(

@@ -121,6 +121,8 @@ export type HostMessage =
       tool?: ToolProgress;
     }
   | { type: 'ended'; sessionId: string }
+  /** `/agg attach`: take this session over from the pi the host daemon runs it in. */
+  | { type: 'attach'; sessionId: string }
   | {
       type: 'result';
       reqId: string;
@@ -135,6 +137,13 @@ export type HostMessage =
 export type ServerMessage =
   | { type: 'welcome'; hostId: string; hostName: string }
   | { type: 'known'; sessionId: string; entryIds: string[] }
+  /**
+   * A pi started by the host daemon runs this session; this pi holds a copy from when it opened the
+   * file and won't see later changes. It stays out of the mirror until `/agg attach`.
+   */
+  | { type: 'background'; sessionId: string }
+  /** Answer to `attach`: the daemon's pi has finished and stopped, so reload the file now. */
+  | { type: 'attached'; sessionId: string; error?: string | null }
   | {
       type: 'prompt';
       reqId: string;

@@ -27,6 +27,9 @@ class Runtime {
   readonly children: ChildTailer | null;
   private interval: NodeJS.Timeout;
   private readonly ctx: ExtensionContext;
+  /** The daemon's pi runs this session; this one is a stale copy until `/agg attach`. */
+  background = false;
+  private attachDone: ((error: string | null) => void) | null = null;
 
   constructor(pi: ExtensionAPI, ctx: ExtensionContext, config: Config) {
     this.ctx = ctx;
@@ -60,7 +63,20 @@ class Runtime {
     this.connection.start();
   }
 
+  /** Resolves with an error message, or null once the daemon's pi has stopped. */
+  attach() {
+    return new Promise<string | null>((resolve) => {
+      this.attachDone = resolve;
+      this.connection.send({
+        type: 'attach',
+        sessionId: this.mirror.sessionId,
+      });
+    });
+  }
+
   stop() {
+    this.attachDone?.('this pi disconnected from the aggregator');
+    this.ctx.ui.setWidget('agg-background', undefined);
     clearInterval(this.interval);
     this.children?.stop();
     this.mirror.ended();
@@ -70,6 +86,21 @@ class Runtime {
   }
 
   private async onMessage(message: ServerMessage) {
+    if (message.type === 'background') {
+      if (message.sessionId === this.mirror.sessionId && !this.background) {
+        this.background = true;
+        this.ctx.ui.setWidget('agg-background', [
+          '⚠ This session is running in the background (started from the web). This terminal shows it',
+          '  as of when it opened and does not update. /agg attach continues it here once that run ends.',
+        ]);
+      }
+      return;
+    }
+    if (message.type === 'attached') {
+      this.attachDone?.(message.error ?? null);
+      this.attachDone = null;
+      return;
+    }
     if (message.type === 'known') {
       if (message.sessionId === this.mirror.sessionId) {
         this.mirror.onKnown(message.entryIds);
@@ -143,9 +174,10 @@ export default function aggregator(pi: ExtensionAPI) {
   }
 
   pi.registerCommand('agg', {
-    description: 'pi-aggregator: login [url] | logout | status | dequeue',
+    description:
+      'pi-aggregator: login [url] | logout | status | dequeue | attach',
     getArgumentCompletions: (prefix) =>
-      ['login', 'logout', 'status', 'dequeue']
+      ['login', 'logout', 'status', 'dequeue', 'attach']
         .filter((c) => c.startsWith(prefix))
         .map((c) => ({ value: c, label: c })),
     handler: async (args, ctx) => {
@@ -192,6 +224,28 @@ export default function aggregator(pi: ExtensionAPI) {
           );
           return;
         }
+        case 'attach': {
+          if (!runtime?.background) {
+            ctx.ui.notify('This session is not running anywhere else.', 'info');
+            return;
+          }
+          ctx.ui.notify(
+            'Waiting for the background run to finish (stop it on the web to take over sooner)…',
+            'info',
+          );
+          const error = await runtime.attach();
+          const file = ctx.sessionManager.getSessionFile();
+          if (error || !file) {
+            ctx.ui.notify(
+              `Attach failed: ${error ?? 'no session file'}`,
+              'error',
+            );
+            return;
+          }
+          // Reloads the file with everything the other pi wrote; session_start mirrors it from here.
+          await ctx.switchSession(file);
+          return;
+        }
         case 'logout':
           runtime?.stop();
           runtime = null;
@@ -227,16 +281,24 @@ export default function aggregator(pi: ExtensionAPI) {
   pi.on('agent_settled', (event) => runtime?.mirror.onSettled(event.aborted));
   pi.on('agent_start', () => runtime?.mirror.onRunStart());
   pi.on('turn_end', tick);
-  pi.on('input', (event) =>
-    runtime?.mirror.onInput(
+  pi.on('input', (event, ctx) => {
+    // Typing into the stale copy would write a second branch into the same session file.
+    if (runtime?.background && event.source !== 'extension') {
+      ctx.ui.notify(
+        'Not sent: this session is running in the background. Run /agg attach first.',
+        'warning',
+      );
+      return { action: 'handled' as const };
+    }
+    return runtime?.mirror.onInput(
       event.text,
       event.images,
       event.streamingBehavior,
       event.source,
     )
       ? { action: 'handled' as const }
-      : undefined,
-  );
+      : undefined;
+  });
   pi.on('message_start', (event) =>
     runtime?.mirror.onMessageStart(event.message),
   );

@@ -69,6 +69,28 @@ public static class HostSocket {
     }
   }
 
+  // Hands a session from the daemon's pi to the terminal pi that asked: once that pi has nothing left
+  // to do (run, queued follow-ups, dialog), the daemon stops it and the terminal reloads the file.
+  static async Task Attach(HostConnection connection, string sessionId, ILogger logger) {
+    string? error = null;
+    try {
+      var stopped = false;
+      while (HostHub.Get(connection.userId, sessionId) is { } live && live.connection != connection && live.connection.managedBy != null) {
+        var s = live.state;
+        if (!stopped && !s.busy && !s.pending && s.waitingUi == null && (s.queue?.Length ?? 0) == 0) {
+          var daemon = HostHub.DaemonOf(live.connection) ?? throw new InvalidOperationException("the host daemon that started it is gone");
+          await daemon.Request(new JsonObject { ["type"] = "stop", ["sessionId"] = sessionId });
+          stopped = true;
+        }
+        await Task.Delay(250);
+      }
+    } catch (Exception e) {
+      logger.LogWarning(e, "attach {SessionId} failed", sessionId);
+      error = e.Message;
+    }
+    await connection.Send(new JsonObject { ["type"] = "attached", ["sessionId"] = sessionId, ["error"] = error });
+  }
+
   static async Task Dispatch(HostConnection connection, JsonElement message, ILogger logger) {
     var userId = connection.userId;
     switch (message.GetProperty("type").GetString()) {
@@ -76,6 +98,13 @@ public static class HostSocket {
         var info = message.GetProperty("session");
         var readOnly = info.TryGetProperty("readOnly", out var ro) && ro.GetBoolean();
         var session = ToSession(connection.host.id, info);
+        // A terminal pi opened on a session the daemon's pi is running: pi read the file once and won't
+        // see that pi's later writes. Web prompts stay with the daemon's pi until /agg attach.
+        if (connection.managedBy == null && HostHub.Get(userId, session.id) is { } running
+            && running.connection != connection && running.connection.managedBy != null) {
+          await connection.Send(new JsonObject { ["type"] = "background", ["sessionId"] = session.id });
+          break;
+        }
         // A name given on the web while pi was closed: keep it and hand it to pi (pi's own name wins).
         var adoptName = session.name == null ? (await Session.Get(userId, session.id))?.name : null;
         if (adoptName != null) {
@@ -163,6 +192,11 @@ public static class HostSocket {
         if (connection.sessionIds.ContainsKey(sessionId)) {
           Events.Publish(Events.SessionTopic(userId, sessionId), new SseEvent("delta", message.GetRawText()));
         }
+        break;
+      }
+      case "attach": {
+        // It waits for a run to end: never on this receive loop (D17).
+        _ = Attach(connection, message.GetProperty("sessionId").GetString()!, logger);
         break;
       }
       case "ended": {

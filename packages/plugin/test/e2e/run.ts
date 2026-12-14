@@ -1158,6 +1158,73 @@ try {
       await waitFor('stopped again', async () => !(await get()).connected);
     },
   );
+  await step(
+    'a terminal pi opened on a session the daemon runs takes it over with /agg attach',
+    async () => {
+      // While it is offline: running sessions are not in the resumable list.
+      const list = await web.req<{ file: string; id: string }[]>(
+        'GET',
+        `/api/hosts/${hostId()}/resumable`,
+      );
+      const file = list.find((s) => s.id === managed)?.file;
+      assert.ok(file && dirs);
+      // A long reply in the daemon's pi (the fake LLM streams it slowly).
+      await web.req('POST', `${managedBase()}/prompt`, {
+        text: `long ${'w'.repeat(300)}`,
+        deliverAs: 'steer',
+      });
+      await waitFor('busy', async () => (await get()).live?.busy);
+      const terminal = await startPi({
+        ...dirs,
+        extraArgs: ['--session', file],
+      });
+      try {
+        await terminal.request({ type: 'get_state' });
+        await sleep(1500);
+        assert.ok((await get()).daemon, 'the web keeps driving the daemon pi');
+
+        await terminal.request({ type: 'prompt', message: 'stale input' });
+        await sleep(500);
+        assert.equal(
+          terminal.count('agent_start'),
+          0,
+          'stale copy must not run',
+        );
+
+        await terminal.request({ type: 'prompt', message: '/agg attach' });
+        await waitFor(
+          'terminal took over',
+          async () => {
+            const s = await get();
+            return s.connected && !s.daemon;
+          },
+          60_000,
+        );
+        // It reloaded the file: the daemon pi's whole reply is in the terminal now.
+        const messages = (await terminal.request({
+          type: 'get_messages',
+        })) as { data: { messages: unknown[] } };
+        assert.ok(
+          JSON.stringify(messages.data.messages).includes(
+            `echo: long ${'w'.repeat(300)}`,
+          ),
+        );
+        await web.req('POST', `${managedBase()}/prompt`, {
+          text: 'after attach',
+          deliverAs: 'steer',
+        });
+        await waitFor('terminal replies', async () =>
+          terminal.records.some(
+            (r) =>
+              r.type === 'message_end' &&
+              JSON.stringify(r).includes('echo: after attach'),
+          ),
+        );
+      } finally {
+        terminal.stop();
+      }
+    },
+  );
   // Team sharing (M6). The resumed first session is still live.
   const bob = new Web(server.url);
   const firstBase = () => `/api/hosts/${hostId()}/sessions/${firstSession()}`;

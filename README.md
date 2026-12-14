@@ -165,6 +165,7 @@ The extension adds one command to pi:
 | `/agg login [url]` | pair this machine (asks for the one-time code) |
 | `/agg status` | which server, and whether it is connected |
 | `/agg dequeue` | move the queued follow-ups back into the editor |
+| `/agg attach` | continue here a session the host daemon is running (waits for its run to end) |
 | `/agg logout` | forget the host token (also revoke the machine on the hosts page) |
 
 The status bar shows `agg ●` while connected and `agg ○` while the server is unreachable. Pairing is per machine: every pi started there
