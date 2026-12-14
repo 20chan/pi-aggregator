@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite dev --port 3400",
     "build": "vite build",
-    "check": "tsc -p tsconfig.json --noEmit",
+    "check": "tsc -p tsconfig.json --noEmit && node --check public/sw.js",
     "fix": "biome check --write --unsafe .",
     "lint": "biome check .",
     "test": "node --test test/*.test.ts"

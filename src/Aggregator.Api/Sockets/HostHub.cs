@@ -17,6 +17,8 @@ public class LiveSession(string userId, Session info, HostConnection connection,
   public readonly bool readOnly = readOnly;
   public LiveState state = new(false, false, null);
   public JsonElement? uiRequest;
+  // Start of the latest assistant reply: the body of the "done" notification.
+  public string? lastReply;
 }
 
 public static class HostHub {

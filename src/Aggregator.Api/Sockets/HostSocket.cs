@@ -109,9 +109,13 @@ public static class HostSocket {
           var seq = await Entry.Insert(userId, sessionId, stored);
           if (seq != null) {
             any = true;
-            if (stored.TryGetProperty("message", out var m) && m.TryGetProperty("stopReason", out var stop) && stop.GetString() == "error"
-              && HostHub.Get(userId, sessionId) is { } errored && errored.connection == connection) {
-              Plugins.Notifier.OnError(errored, m.TryGetProperty("errorMessage", out var em) ? em.GetString() : null, logger);
+            if (stored.TryGetProperty("message", out var m) && HostHub.Get(userId, sessionId) is { } owner && owner.connection == connection) {
+              if (m.TryGetProperty("stopReason", out var stop) && stop.GetString() == "error") {
+                Plugins.Notifier.OnError(owner, m.TryGetProperty("errorMessage", out var em) ? em.GetString() : null, logger);
+              }
+              if (Plugins.Notifier.ReplyText(m) is { } reply) {
+                owner.lastReply = reply;
+              }
             }
             Events.Publish(topic, new SseEvent("entry", $"{{\"seq\":{seq},\"entry\":{stored.GetRawText()}}}", seq));
           }

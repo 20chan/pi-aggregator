@@ -89,22 +89,28 @@ self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
   event.waitUntil(
     (async () => {
+      const tag = data.tag ?? 'pi-aggregator';
+      // Every push must show a notification, or Chrome shows its own generic one under the Chrome
+      // icon. When that session is already on screen, show it and take it away right after.
+      await self.registration.showNotification(data.title ?? 'pi aggregator', {
+        body: data.body ?? '',
+        tag,
+        renotify: true,
+        data: { url: data.url ?? '/' },
+        icon: '/icon-192.png',
+        badge: '/badge-96.png',
+      });
       const windows = await self.clients.matchAll({ type: 'window' });
-      const visible = windows.some(
+      const watching = windows.some(
         (c) =>
           c.visibilityState === 'visible' &&
           new URL(c.url).pathname === data.url,
       );
-      if (visible) {
-        return;
+      if (watching) {
+        for (const n of await self.registration.getNotifications({ tag })) {
+          n.close();
+        }
       }
-      await self.registration.showNotification(data.title ?? 'pi aggregator', {
-        body: data.body ?? '',
-        tag: data.tag,
-        data: { url: data.url ?? '/' },
-        icon: '/icon-192.png',
-        badge: '/icon-192.png',
-      });
     })(),
   );
 });

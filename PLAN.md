@@ -369,6 +369,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · M4 · Notifications: every push now shows a notification (a skipped one made Android show Chrome's generic "updated in the background" under the Chrome icon); monochrome status-bar badge; "done" titled with the session and the start of the last reply. Service-worker push handling checked in Chrome via CDP. Still not verified on a real phone.
 - 2026-12-14 · queue · Follow-up queue manageable from the web (edit, reorder, send now, remove, take back), for terminal sessions too: the plugin holds follow-ups and shows them in the TUI (D33). Stop restores the queue everywhere. e2e 38/38 (sources and bundle).
 - 2026-12-14 · deploy · Personal font CDN removed from the whole history (rebased M0). Fonts/colors now come from a local `theme/custom.css` mounted by compose (D32).
 - 2026-12-14 · UI · Status is the first column in Sessions. Sessions can be renamed from the session header (✎); live ones through pi itself (`/name` in the terminal shows on the web too), offline ones adopted by pi on resume (D31). e2e 36/36 (sources and bundle).
