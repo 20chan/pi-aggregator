@@ -4,7 +4,7 @@
 > the work itself. Record new decisions in §9. If code and this doc disagree, fix one of them.
 
 Access every pi agent you and your teammates run (any machine, TUI or headless,
-including pi-subagents children) from one mobile-friendly web app behind the example.com
+including pi-subagents children) from one mobile-friendly web app behind an
 OIDC login. The agent stays on its own machine; a pi extension connects **out** to the aggregator.
 
 Prior art: PiRC (pirc.dev; E2E relay, single user) and Xpropel/Pi-Remote (extension +
@@ -14,7 +14,7 @@ relay). Neither supports team accounts or OIDC.
 
 | Milestone | Status | Notes |
 |---|---|---|
-| M0 skeleton + login | ✅ done | dev login for local runs; real OIDC needs the auth.example.com client |
+| M0 skeleton + login | ✅ done | dev login for local runs; real OIDC needs a client at the provider |
 | M1 enroll + live mirror | ✅ done | e2e: `node packages/plugin/test/e2e/run.ts` |
 | M2 drive + queue | ✅ done | |
 | M3 subagent children + artifacts | ✅ done | custom `sessionDir` children not covered (D19) |
@@ -35,7 +35,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸ parked
                                                   └─ wwwroot/                built SPA
  browser / phone PWA ◄─ REST + SSE (cookie) ──────┘
                          ▲
-                 auth.example.com (OIDC)
+                  OIDC provider
 ```
 
 - Hosts never accept inbound connections. One origin serves both the SPA and `/api/*`,
@@ -102,7 +102,7 @@ processId>` and `PI_AGG_PLUGIN=<entry>`:
   - `/s/$sessionId`: transcript, queue and composer
   - `/hosts`: pairing codes, rename, revoke
   - `/settings`: retention
-- Reuses `@example/design` `layouts`, `components/Box` and `utils/cn`. Don't import
+- Reuses the design package's `layouts`, `components/Box` and `utils/cn`. Don't import
   `components/System.tsx`, because it depends on react-start.
 - Mobile first: composer pinned to the bottom (`dvh`, safe-area insets), collapsible
   tool calls and thinking, camera/photo attach. PWA install; Web Push in M4.
@@ -135,9 +135,9 @@ on both sides (D29, D33).
 ## 4. Identity, enrollment, security
 
 ### 4.1 Web login
-- `auth.example.com` is the OIDC provider (the same one example.com uses). Discovery is at `https://auth.example.com/.well-known/openid-configuration`.
+- The OIDC provider is set with `AUTH_AUTHORITY` (no default). Discovery is at `<authority>/.well-known/openid-configuration`.
 - Client `pi-aggregator-web`: confidential, code + PKCE (S256). Uses ASP.NET
-  `AddCookie()` + `AddOpenIdConnect()` with authority `https://auth.example.com`.
+  `AddCookie()` + `AddOpenIdConnect()` with authority `AUTH_AUTHORITY`.
 - User key = `sub`. Roles are deferred (see §9 Open). Until then every authenticated user
   can use the app, and only their own hosts.
 - Cookie: `Secure`, `HttpOnly`, `SameSite=Lax`. State-changing requests also require the
@@ -279,7 +279,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - [x] Aggregator.Api: Program, GlobalExceptionHandler, migrations runner for root and user dbs
 - [x] `Crypto.cs`: KEK load, DEK wrap/unwrap, `Seal`/`Open` + tests (`src/Aggregator.Tests`)
 - [x] OIDC login/logout, `GET /api/me`, CSRF header check, dev login (`AGG_DEV_LOGIN=1`, Development only)
-- [ ] Register `pi-aggregator-web` at auth.example.com (user action) and test a real OIDC login. The redirect to auth.example.com (PKCE S256, `query` response mode, callback URL) is verified with a placeholder client id
+- [ ] Register `pi-aggregator-web` at the OIDC provider (user action) and test a real OIDC login. The redirect to the provider (PKCE S256, `query` response mode, callback URL) is verified with a placeholder client id
 - [x] Frontend SPA shell with the design layout (vendored as `packages/design`), built into `wwwroot`
 - **Done when:** you log in on the phone and see an empty overview, and the user row has a wrapped DEK.
 
@@ -330,14 +330,14 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 |---|---|---|
 | D1 | The plugin connects out from each host; the server only relays | Works behind NAT, with no open ports on desktops |
 | D2 | ~~The server owns the editable queue~~ → replaced by D29 | Prompts queued on the web were invisible in the terminal |
-| D3 | OIDC (auth.example.com) only in the web. Hosts pair with a one-time code from the web, then use their own host token | One OIDC client; the server never validates IdP tokens; the long-lived token never passes through the clipboard |
+| D3 | OIDC only in the web. Hosts pair with a one-time code from the web, then use their own host token | One OIDC client; the server never validates IdP tokens; the long-lived token never passes through the clipboard |
 | D4 | `root.db` + one SQLite file per user | User's request; isolates writers; deleting a user is deleting files |
 | D5 | Encrypt content columns per user with AES-GCM and a DEK wrapped by a KEK; no SQLCipher | Standard library only, with no native SQLCipher bundle to maintain |
 | D6 | SPA served by .NET, not TanStack Start | One auth authority for browsers and hosts; one origin |
 | D7 | Subagent children are tailed from the parent's session dir | Children often run with `--no-extensions` |
 | D8 | Raw WebSocket for hosts, SSE for browsers, no SignalR | Small, language-neutral protocol; SSE resumes on its own |
 | D9 | Retention defaults to forever and is editable per user | User's request |
-| D10 | `@example/design` is vendored into `packages/design` (minus Start-only files) | The repo has to build from a fresh clone for teammates |
+| D10 | The upstream design package is vendored into `packages/design` (minus Start-only files) | The repo has to build from a fresh clone for teammates |
 | D11 | `Database` opens connections synchronously; table methods stay async like retsuko | SQLite is synchronous underneath; `Crypto` needs sync DEK lookup |
 | D12 | Timestamps stored as ISO-8601 UTC strings | They sort correctly in SQL and round-trip as UTC to the browser |
 | D13 | No plugin outbox: after each (re)connect the plugin re-announces its session; the server replies `known` (stored entry ids) and the plugin sends the rest | Entries are append-only with stable ids, so a diff is simpler than seq/ack bookkeeping; deltas are allowed to drop |
@@ -361,6 +361,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D32 | No remote fonts in the repo; the default is the system monospace stack. A deployment's own fonts and colors go in a gitignored `theme/custom.css`, mounted into `web` by compose and linked last in `index.html` | The previous font came from a personal CDN; self-hosters shouldn't load anyone's fonts by default |
 | D33 | Follow-ups live in a plugin-held queue (terminal Alt+Enter is taken over via `input` → `handled`); steering stays in pi | Users must edit/reorder/remove queued prompts from the web; pi's extension API can't touch its own queue. Cost: pi's dequeue key doesn't see them (`/agg dequeue` does) |
 | D34 | The session view loads from the end: newest 30 entries, older pages of 40 when the reader nears the top, a window around a prompt picked from the list (gaps fill from the reader's side); a prompt index (`entries?role=user`) keeps the prompt list complete. Scroll position is kept by manual anchoring (`overflow-anchor: none`); markdown is memoized | Rendering markdown, not fetching, was the cost: an 1,800-entry session (8 MB) took 9.7-17 s to show its last reply, now ~0.15 s. Safari has no scroll anchoring, and Chrome's would double-correct |
+| D35 | No personal domains or paths in the repo or its history; the OIDC issuer comes only from `AUTH_AUTHORITY` | The repo is public; the deployment keeps its issuer in the gitignored `.env` |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -370,10 +371,11 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · ops · Removed personal domains/paths from files and the whole history (rewritten, force pushed); `AUTH_AUTHORITY` now required with a client id, no default.
 - 2026-12-14 · docs/UI · README preview as desktop/mobile pairs, session preview with an image; transcript stays pinned to the end when an image grows the page (only scrolling up unpins).
 - 2026-12-14 · docs · README previews (sessions, session, hosts on desktop; sessions, session on mobile) in docs/images, from a scripted demo; fixed numbered-list markers spilling left (pl-[4ch]) and the squeezed offline host row on mobile.
 - 2026-12-14 · UI · Nav back to plain theme text (no icons, normal size); artifacts moved out of session details into an "artifacts (n)" sheet next to "prompts (n)"; both sheets portaled to body (the sticky composer's z-10 hid them under the session bar).
-- 2026-12-14 · UI · Polish: header icons/title share one size and center line; nav with icons, active state, mobile drawer with backdrop and account footer; session details as an aligned label/value list without shadows (pinned prompt flat too). Vendored design diverges from example.com, listed in packages/design/README.md.
+- 2026-12-14 · UI · Polish: header icons/title share one size and center line; nav with icons, active state, mobile drawer with backdrop and account footer; session details as an aligned label/value list without shadows (pinned prompt flat too). Vendored design diverges from upstream, listed in packages/design/README.md.
 - 2026-12-14 · UI · Desktop: the session bar spans the prompt list and the transcript; the prompt list sticks below it.
 - 2026-12-14 · UI · Session bar on mobile: only name, status and ⌄; rename and model move into the unfolded panel (which has rename on every screen size). Desktop bar unchanged.
 - 2026-12-14 · UI · Session header replaced by a sticky one-line bar (name ✎, status, model chip, ⌄ for host/cwd/thinking/compact/stop/files as an overlay panel that never shifts the transcript). Pinned prompt, prompt jumps and scroll anchoring measure from the bar.
@@ -393,7 +395,7 @@ Newest first. Use one line per change: date, milestone, what changed, and anythi
 - 2026-12-14 · M5 · `pnpm --filter pi-aggregator host` runs the daemon from a clone via tsx (no build step); README and systemd unit use it.
 - 2026-12-14 · deploy · Split into `web` (Caddy + SPA) and `backend` images in compose (D26). Checked through Caddy: SPA fallback + cache headers, https redirect URI across two proxy hops, pi WebSocket, live SSE deltas, login + data surviving a backend restart.
 - 2026-12-14 · deploy · Dockerfile + docker-compose.yml + .env.example. Fixed two things only a container exposed: login keys not persisted, forwarded headers untrusted from the docker gateway. Checked in the container: SPA, https redirect URI behind a proxy, host pi mirroring, data and login surviving a restart.
-- 2026-12-14 · M0 · Fixed OIDC callback: `form_post` would have been blocked by the CSRF check, now `query`; failed/expired callbacks give a 400 page instead of 500. Checked against auth.example.com discovery with a placeholder client.
+- 2026-12-14 · M0 · Fixed OIDC callback: `form_post` would have been blocked by the CSRF check, now `query`; failed/expired callbacks give a 400 page instead of 500. Checked against the provider's discovery with a placeholder client.
 - 2026-12-14 · M6 · Host sharing (watch / watch + prompt) by email, owner-only actions, activity log with names, stream cut on unshare. e2e 28/28 (second user: hidden until shared, read 403s, drive prompt + audit without content, unshare closes SSE).
 - 2026-12-14 · M5 · Host daemon (`pi-agg host`): spawn/resume/stop headless pi, web-answered extension dialogs, fork-to-edit, `/new` page. Plugin bundled to `dist/`. e2e 24/24 on sources and on the bundle.
 - 2026-12-14 · M4 (wip) · PWA + Web Push server/client. Fixed a startup crash from static init order across partial migration files (§11.2). Removed comments that only restated code; tightened the comment rule in §11.1. e2e 17/17 green.
@@ -402,13 +404,13 @@ Newest first. Use one line per change: date, milestone, what changed, and anythi
 - 2026-12-14 · M1 · Pairing + host socket + encrypted mirror + SSE + overview/hosts/transcript UI. e2e passes against pi 1.4.0 (pair, live session, entries/deltas/busy, SSE resume, no plaintext in user db, offline on exit). Screenshots checked at 390px. Session titles fall back to cwd (no first-message title yet).
 - 2026-12-14 · M0 · Skeleton: .NET API (sqlite root/user dbs + migrations, AES-GCM crypto, cookie + OIDC auth, dev login, CSRF header), protocol types, SPA shell. Smoke-tested with dev login; real OIDC login still untested (needs client registration).
 - 2026-12-14 · plan · Host login changed from OIDC device flow to a one-time pairing code made in the web (D3). Retention is forever by default and editable per user (D9, §5.4). Roles deferred.
-- 2026-12-14 · plan · Wrote this plan. Verified pi 1.4.0 extension API, pi-subagents child session layout and auth.example.com discovery (device flow supported).
+- 2026-12-14 · plan · Wrote this plan. Verified pi 1.4.0 extension API, pi-subagents child session layout and the OIDC provider's discovery (device flow supported).
 
 ---
 
 ## 11. Code style
 
-Match the reference repos: `~/repo/retsuko-backend` for C# and `~/repo/@example` for
+Match the reference repos: `~/repo/retsuko-backend` for C# and the upstream design repo for
 TypeScript/React. When in doubt, copy the nearest existing file.
 
 ### 11.1 General
@@ -478,7 +480,7 @@ TypeScript/React. When in doubt, copy the nearest existing file.
   organized imports. Run `pnpm fix` before committing, and `pnpm lint` must pass.
 - Imports use the `#/` alias (`package.json` `"imports": { "#/*": "./src/*" }`) inside a
   package, and `workspace:*` between packages.
-- Frontend layout (same as @example):
+- Frontend layout (same as the upstream design repo):
   - `src/routes/`: file routes via `createFileRoute`, loader + `useSuspenseQuery`, component named `RouteComponent`
   - `src/components/<area>/`: components plus an `index.ts` barrel
   - `src/components/queries/*.query.ts`: `queryOptions` objects

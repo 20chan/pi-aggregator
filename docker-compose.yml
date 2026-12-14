@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
     environment:
       AGG_MASTER_KEY: ${AGG_MASTER_KEY:?set AGG_MASTER_KEY in .env (openssl rand -base64 32)}
-      AUTH_AUTHORITY: ${AUTH_AUTHORITY:-https://auth.example.com}
+      AUTH_AUTHORITY: ${AUTH_AUTHORITY:?set AUTH_AUTHORITY in .env (your OIDC issuer URL)}
       AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:?set AUTH_CLIENT_ID in .env}
       AUTH_CLIENT_SECRET: ${AUTH_CLIENT_SECRET:?set AUTH_CLIENT_SECRET in .env}
       AGG_VAPID_SUBJECT: ${AGG_VAPID_SUBJECT:-mailto:admin@localhost}

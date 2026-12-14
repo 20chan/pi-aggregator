@@ -41,6 +41,7 @@ pnpm install
 # server on :5400
 cd src/Aggregator.Api
 export AGG_MASTER_KEY=$(openssl rand -base64 32)   # keep it! it decrypts every transcript
+export AUTH_AUTHORITY=https://auth.example.com      # your OIDC issuer
 export AUTH_CLIENT_ID=... AUTH_CLIENT_SECRET=...   # or, locally: export AGG_DEV_LOGIN=1
 dotnet run
 
@@ -48,7 +49,7 @@ dotnet run
 cd packages/frontend && pnpm dev
 ```
 
-OIDC client at auth.example.com: confidential, redirect URI `<origin>/api/auth/callback`
+OIDC client at your provider (`AUTH_AUTHORITY`): confidential, redirect URI `<origin>/api/auth/callback`
 (`http://localhost:3400/api/auth/callback` for dev).
 
 ## Connect a machine
@@ -122,7 +123,7 @@ theme outside the repo. Without docker, put the file at `src/Aggregator.Api/wwwr
 |---|---|---|
 | `AGG_MASTER_KEY` | — (required) | 32 bytes base64; wraps every user's data key |
 | `AGG_DB_DIR` | `../../db` | `root.db`, `users/*.db`, `artifacts/` |
-| `AUTH_AUTHORITY` | `https://auth.example.com` | OIDC issuer |
+| `AUTH_AUTHORITY` | — (required with a client id) | OIDC issuer URL |
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | — | OIDC client |
 | `AGG_THEME_DIR` | `./theme` | compose only: directory with `custom.css`, mounted into `web` |
 | `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |

@@ -54,6 +54,9 @@ var authentication = builder.Services.AddAuthentication(options => {
     };
   });
 if (Env.AUTH_CLIENT_ID != "") {
+  if (Env.AUTH_AUTHORITY == "") {
+    throw new InvalidOperationException("AUTH_AUTHORITY (the OIDC issuer URL) must be set with AUTH_CLIENT_ID");
+  }
   authentication.AddOpenIdConnect(options => {
     options.Authority = Env.AUTH_AUTHORITY;
     options.ClientId = Env.AUTH_CLIENT_ID;
