@@ -12,6 +12,7 @@ import {
 import { takeDraft } from '#/lib/drafts';
 import type { Access, SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass } from '../ui';
+import { QueueList } from './QueueList';
 
 interface Attachment {
   id: string;
@@ -38,10 +39,6 @@ export function Composer({ base, state, access }: ComposerProps) {
 
   const busy = state?.live?.busy ?? false;
   const queue = state?.live?.queue ?? [];
-  const steering = queue.filter((q) => q.mode === 'steer');
-  const followUps = queue.filter((q) => q.mode === 'followUp');
-  // Only a daemon-started pi can hand its queue back (RPC clear_queue); a terminal pi can't via the extension API.
-  const canRestore = Boolean(state?.daemon);
   const usable = Boolean(
     state?.connected && !state.readOnly && access !== 'read',
   );
@@ -87,7 +84,7 @@ export function Composer({ base, state, access }: ComposerProps) {
     },
   });
   const abort = useMutation({
-    mutationFn: () => abortSession(base, canRestore),
+    mutationFn: () => abortSession(base, true),
     onSuccess: takeBack,
   });
   const restore = useMutation({
@@ -136,28 +133,13 @@ export function Composer({ base, state, access }: ComposerProps) {
           ))}
         </div>
       )}
-      {queue.length > 0 && (
-        <div className="text-sm text-muted min-w-0">
-          {[...steering, ...followUps].map((q, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: queued texts can repeat
-            <div key={i} className="truncate">
-              {q.mode === 'steer' ? 'Steering' : 'Follow-up'}: {q.text}
-            </div>
-          ))}
-          {canRestore ? (
-            <button
-              type="button"
-              className="underline cursor-pointer"
-              disabled={restore.isPending}
-              onClick={() => restore.mutate()}
-            >
-              ↳ edit all queued messages
-            </button>
-          ) : (
-            <div>↳ to edit them, dequeue in the terminal</div>
-          )}
-        </div>
-      )}
+      <QueueList
+        base={base}
+        queue={queue}
+        paused={Boolean(state?.live?.queuePaused)}
+        onRestore={() => restore.mutate()}
+        restoring={restore.isPending}
+      />
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -207,11 +189,7 @@ export function Composer({ base, state, access }: ComposerProps) {
           <button
             type="button"
             className={dangerButtonClass}
-            title={
-              canRestore
-                ? 'stop and take the queued prompts back (Esc in pi)'
-                : 'stop the current run; queued prompts stay queued and go after your next prompt (as in pi)'
-            }
+            title="stop and take the queued prompts back into the composer (Esc in pi)"
             disabled={abort.isPending}
             onClick={() => abort.mutate()}
           >

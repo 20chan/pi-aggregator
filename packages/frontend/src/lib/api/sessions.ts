@@ -1,6 +1,7 @@
 import type {
   ModelOption,
   QueuedPrompt,
+  QueueOp,
   SpawnResult,
   UiResponse,
 } from '@pi-aggregator/protocol';
@@ -23,12 +24,15 @@ export const sendPrompt = (
   body: { text: string; artifactIds: string[]; deliverAs: DeliverAs },
 ) => api<{ delivered: string }>(`${base}/prompt`, { method: 'POST', body });
 
-/** With restoreQueue (daemon sessions only), returns the queued prompts pi dropped, like Esc in its TUI. */
+/** With restoreQueue, returns the queued prompts taken back, like Esc in pi's TUI. */
 export const abortSession = (base: string, restoreQueue: boolean) =>
   api<{ steering: string[]; followUp: string[] } | null>(`${base}/abort`, {
     method: 'POST',
     body: { restoreQueue },
   });
+
+export const queueOp = (base: string, id: string, op: QueueOp, text?: string) =>
+  api<void>(`${base}/queue/${id}`, { method: 'POST', body: { op, text } });
 
 export const restoreQueue = (base: string) =>
   api<{ steering: string[]; followUp: string[] }>(`${base}/queue/restore`, {

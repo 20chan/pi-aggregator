@@ -109,25 +109,27 @@ processId>` and `PI_AGG_PLUGIN=<entry>`:
 
 ## 3. Prompt queue (CLI parity)
 
-There is **one queue: pi's own**, the one its TUI shows. The web adds to it exactly like the
-terminal does, so a prompt queued on either side shows on both and runs the same way (D29).
+Prompts typed in the terminal and on the web share one queue per session, shown identically
+on both sides (D29, D33).
 
 | Web action | Agent idle | Agent busy | pi CLI equivalent |
 |---|---|---|---|
 | **Send** / Enter | run starts | — | Enter |
-| **Steer** / Enter | — | `deliverAs: 'steer'`: after the current turn's tool calls | Enter while working |
-| **Follow-up** / Alt+Enter | — | `deliverAs: 'followUp'`: when the agent is done | Alt+Enter |
-| **Stop** | — | abort; daemon sessions also take the queue back into the composer | Esc |
-| **Edit all queued** | — | daemon sessions: RPC `clear_queue` into the composer | dequeue key |
+| **Steer** / Enter | — | pi's queue: after the current turn's tool calls | Enter while working |
+| **Follow-up** / Alt+Enter | — | the plugin's queue: sent when pi settles | Alt+Enter (taken over by the plugin) |
+| per follow-up: edit, ↑/↓, send now, remove | | | `/agg dequeue` into the editor |
+| **Stop** | — | abort; queued prompts come back into the composer | Esc |
+| **Edit all queued** | — | everything back into the composer | `/agg dequeue` |
 
-- The plugin reconstructs pi's queue (`LiveState.queue`) from the `input` event (every prompt
-  from the terminal, RPC or extension passes it, with its steer/follow-up mode, before pi
-  queues it) and `message_start` of user messages (delivery: steering first, oldest first).
-  `hasPendingMessages() === false` empties it, which covers Esc/dequeue in the TUI.
-- The extension API can add to pi's queue but not read or remove from it. So for terminal
-  sessions, queued prompts are edited in the terminal. After a web "stop" they stay queued
-  and go after the next prompt, which is what pi does after an abort that doesn't restore the
-  queue. Daemon sessions use RPC `clear_queue`.
+- **Follow-ups are held by the plugin**, not by pi. pi's extension API can add to its queue
+  but not read or remove from it, so the plugin takes follow-ups from the `input` event (sources
+  terminal and RPC; other extensions' follow-ups stay with pi), shows them in the TUI as a
+  widget above the editor, and sends the next one with `sendUserMessage` when the run settles.
+  A stop pauses them until the next run (pi's own behavior after Esc); the web can resume.
+- **Steering stays in pi's queue.** It's delivered within the run, and the web shows it
+  read-only (reconstructed from `input` and `message_start`). Daemon sessions can also take it
+  back (RPC `clear_queue`).
+- The queue lives in the pi process, like pi's own: it's lost if pi exits.
 - Editing an already-sent prompt needs a fork, so it is headless-only (M5).
 
 ## 4. Identity, enrollment, security
@@ -357,6 +359,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D30 | Resume refuses when the session is live in the aggregator (returns it instead) or another pi process runs in that cwd (Linux `/proc`; "resume anyway" overrides) | Two pi processes on one session file diverge silently and can corrupt its tree; pi keeps no lock or open fd to detect it properly |
 | D31 | Session names live in pi (`setName` → `pi.setSessionName`, same as `/name`); the web only names offline sessions on the server, and hands that name to pi when the session next connects unless pi already has one | One name for terminal and web, like the queue (D29); pi stays the source of truth |
 | D32 | No remote fonts in the repo; the default is the system monospace stack. A deployment's own fonts and colors go in a gitignored `theme/custom.css`, mounted into `web` by compose and linked last in `index.html` | The previous font came from a personal CDN; self-hosters shouldn't load anyone's fonts by default |
+| D33 | Follow-ups live in a plugin-held queue (terminal Alt+Enter is taken over via `input` → `handled`); steering stays in pi | Users must edit/reorder/remove queued prompts from the web; pi's extension API can't touch its own queue. Cost: pi's dequeue key doesn't see them (`/agg dequeue` does) |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 
 Open:
@@ -366,6 +369,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · queue · Follow-up queue manageable from the web (edit, reorder, send now, remove, take back), for terminal sessions too: the plugin holds follow-ups and shows them in the TUI (D33). Stop restores the queue everywhere. e2e 38/38 (sources and bundle).
 - 2026-12-14 · deploy · Personal font CDN removed from the whole history (rebased M0). Fonts/colors now come from a local `theme/custom.css` mounted by compose (D32).
 - 2026-12-14 · UI · Status is the first column in Sessions. Sessions can be renamed from the session header (✎); live ones through pi itself (`/name` in the terminal shows on the web too), offline ones adopted by pi on resume (D31). e2e 36/36 (sources and bundle).
 - 2026-12-14 · UI · Pinned prompt: hidden whenever any prompt is visible between header and composer; compact (text-sm, 2 lines, tight padding), number aligned with the text, ▾/▴ to expand with line breaks kept.

@@ -8,11 +8,12 @@ import type {
   ModelOption,
   PiEntry,
   PromptContent,
+  QueueOp,
   ServerMessage,
   SessionInfo,
 } from '@pi-aggregator/protocol';
 import { readFileContent } from './files.ts';
-import { QueueTracker } from './queue.ts';
+import { FollowUpQueue, QueueTracker } from './queue.ts';
 import {
   chunkEntries,
   sanitizeEntry,
@@ -34,6 +35,8 @@ export class Mirror {
   private model: Model | undefined;
   private title: string | undefined;
   private readonly queue = new QueueTracker();
+  readonly followUps = new FollowUpQueue();
+  private widget = '';
   private deltaTimer: NodeJS.Timeout | null = null;
   private pendingDelta: unknown;
   private toolTimers = new Map<string, NodeJS.Timeout>();
@@ -126,9 +129,77 @@ export class Mirror {
     }
   }
 
-  onInput(text: string, behavior: 'steer' | 'followUp' | undefined) {
+  /**
+   * Follow-ups typed in the terminal (or sent over RPC) are taken out of pi into the plugin's queue,
+   * where the web can manage them. Other extensions' follow-ups stay with pi: they may rely on its
+   * delivery inside the same run. Returns true when the input was taken.
+   */
+  onInput(
+    text: string,
+    images: PromptContent[] | undefined,
+    behavior: 'steer' | 'followUp' | undefined,
+    source: string,
+  ) {
+    if (behavior === 'followUp' && source !== 'extension') {
+      this.followUps.add([
+        ...(text ? [{ type: 'text' as const, text }] : []),
+        ...(images ?? []),
+      ]);
+      this.tick();
+      return true;
+    }
     this.queue.onInput(text, behavior);
     this.tick();
+    return false;
+  }
+
+  onRunStart() {
+    this.followUps.paused = false;
+  }
+
+  onSettled(aborted: boolean) {
+    if (aborted && this.followUps.items.length > 0) {
+      this.followUps.paused = true;
+    }
+    this.tick();
+    // pi reports idle right after the settled event.
+    setTimeout(() => this.dispatch(), 0);
+  }
+
+  /** Hands the next follow-up to pi once it has nothing else to do. */
+  dispatch() {
+    if (
+      this.followUps.paused ||
+      this.waitingUi ||
+      !this.ctx.isIdle() ||
+      this.ctx.hasPendingMessages()
+    ) {
+      return;
+    }
+    const next = this.followUps.shift();
+    if (next) {
+      // followUp in case a run started in between: then pi queues it instead of failing.
+      this.pi.sendUserMessage(toContent(next.content), {
+        deliverAs: 'followUp',
+        expandPromptTemplates: true,
+      });
+      this.tick();
+    }
+  }
+
+  /** `/agg dequeue`: like pi's dequeue key, puts the follow-ups back into the terminal editor. */
+  dequeueToEditor() {
+    const texts = this.followUps
+      .take()
+      .map((f) => FollowUpQueue.text(f.content));
+    if (texts.length > 0 && this.ctx.hasUI) {
+      const current = this.ctx.ui.getEditorText();
+      this.ctx.ui.setEditorText(
+        [...texts, current].filter((t) => t.trim()).join('\n\n'),
+      );
+    }
+    this.tick();
+    return texts.length;
   }
 
   onMessageStart(message: unknown) {
@@ -221,6 +292,11 @@ export class Mirror {
   async handle(message: ServerMessage): Promise<unknown> {
     switch (message.type) {
       case 'prompt': {
+        if (message.deliverAs === 'followUp' && !this.ctx.isIdle()) {
+          this.followUps.add(message.content);
+          this.tick();
+          return { delivered: 'followUp' };
+        }
         const content = toContent(message.content);
         const deliverAs =
           message.deliverAs ?? (this.ctx.isIdle() ? undefined : 'steer');
@@ -234,6 +310,8 @@ export class Mirror {
       case 'abort':
         this.ctx.abort();
         return null;
+      case 'queue':
+        return this.queueOp(message.op, message.id, message.text);
       case 'setName':
         this.pi.setSessionName(message.name);
         this.tick();
@@ -300,17 +378,72 @@ export class Mirror {
     return this.title;
   }
 
+  private queueOp(op: QueueOp, id = '', text = '') {
+    const f = this.followUps;
+    switch (op) {
+      case 'edit':
+        f.edit(id, text);
+        break;
+      case 'remove':
+        f.remove(id);
+        break;
+      case 'up':
+      case 'down':
+        f.move(id, op === 'up' ? -1 : 1);
+        break;
+      case 'steer': {
+        const item = f.remove(id);
+        this.pi.sendUserMessage(toContent(item.content), {
+          deliverAs: this.ctx.isIdle() ? undefined : 'steer',
+          expandPromptTemplates: true,
+        });
+        break;
+      }
+      case 'take':
+        this.tick();
+        return { followUp: f.take().map((i) => FollowUpQueue.text(i.content)) };
+      case 'resume':
+        f.paused = false;
+        setTimeout(() => this.dispatch(), 0);
+        break;
+    }
+    this.tick();
+    return null;
+  }
+
+  /** pi's TUI shows its own queue; the plugin's follow-ups get a widget above the editor. */
+  private showWidget() {
+    const items = this.followUps.list;
+    const lines =
+      items.length === 0
+        ? []
+        : [
+            ...items.map(
+              (i) =>
+                `Follow-up: ${i.text.replace(/\s+/g, ' ').slice(0, 120)}${i.images ? ` [+${i.images} image]` : ''}`,
+            ),
+            `↳ ${this.followUps.paused ? 'paused after stop; continues after the next run · ' : ''}/agg dequeue to edit (or manage on the web)`,
+          ];
+    const key = lines.join('\n');
+    if (key !== this.widget && this.ctx.hasUI) {
+      this.widget = key;
+      this.ctx.ui.setWidget('agg-queue', lines.length > 0 ? lines : undefined);
+    }
+  }
+
   private modelId() {
     return this.model ? `${this.model.provider}/${this.model.id}` : undefined;
   }
 
   private state(): LiveState {
-    const pending = this.ctx.hasPendingMessages();
-    this.queue.sync(pending);
+    const piPending = this.ctx.hasPendingMessages();
+    this.queue.sync(piPending);
+    this.showWidget();
     return {
       busy: !this.ctx.isIdle(),
-      pending,
-      queue: this.queue.list,
+      pending: piPending || this.followUps.items.length > 0,
+      queue: [...this.queue.list, ...this.followUps.list],
+      queuePaused: this.followUps.paused || undefined,
       waitingUi: this.waitingUi,
     };
   }

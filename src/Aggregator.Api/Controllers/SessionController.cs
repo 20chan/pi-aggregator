@@ -135,29 +135,73 @@ public class SessionController: Controller {
   }
 
   // Like the TUI's dequeue: pi drops its queued prompts and returns them for editing. Daemon sessions only.
+  // Like pi's dequeue key: the queued prompts come back for editing in the composer. Follow-ups are
+  // held by the plugin (any session); steering is in pi's queue, which only a daemon's pi can return.
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/queue/restore")]
   public async Task<IActionResult> RestoreQueue(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var live = HostHub.RequireDrivable(host.userId, session.id);
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "queue.restore");
-    var restored = await RequireManaged(host, session).Request(new JsonObject { ["type"] = "clearQueue", ["sessionId"] = session.id });
-    return Content(restored.GetRawText(), "application/json");
+    return Content((await TakeQueue(host, session, live)).ToJsonString(), "application/json");
+  }
+
+  public record QueueOpRequest([Required] string op, string? text);
+
+  // edit / remove / up / down / steer (send now) one of the plugin's follow-ups.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/queue/{itemId}")]
+  public async Task<IActionResult> QueueOp(string hostId, string sessionId, string itemId, [FromBody] QueueOpRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (req.op is not ("edit" or "remove" or "up" or "down" or "steer" or "resume")) {
+      return BadRequest(new { error = "op must be edit, remove, up, down, steer or resume" });
+    }
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"queue.{req.op}");
+    await live.connection.Request(new JsonObject {
+      ["type"] = "queue",
+      ["sessionId"] = session.id,
+      ["op"] = req.op,
+      ["id"] = itemId,
+      ["text"] = req.text,
+    });
+    return NoContent();
   }
 
   public record AbortRequest(bool restoreQueue = false);
 
-  // restoreQueue: like Esc in pi's TUI, take the queued prompts back (returned for the composer) before
-  // aborting; otherwise pi runs them after the abort. Only daemon sessions can (pi's RPC clear_queue).
+  // restoreQueue: like Esc in pi's TUI, take the queued prompts back (returned for the composer)
+  // before aborting. Without it they wait, and continue after the next run.
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/abort")]
   public async Task<IActionResult> Abort(string hostId, string sessionId, [FromBody] AbortRequest req) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
     var live = HostHub.RequireDrivable(host.userId, session.id);
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, req.restoreQueue ? "abort.restore" : "abort");
-    JsonElement? restored = null;
-    if (req.restoreQueue && live.connection.managedBy != null) {
-      restored = await RequireManaged(host, session).Request(new JsonObject { ["type"] = "clearQueue", ["sessionId"] = session.id });
-    }
+    var restored = req.restoreQueue ? await TakeQueue(host, session, live) : null;
     await live.connection.Request(new JsonObject { ["type"] = "abort", ["sessionId"] = session.id });
-    return Content(restored?.GetRawText() ?? "null", "application/json");
+    return Content(restored?.ToJsonString() ?? "null", "application/json");
+  }
+
+  async Task<JsonObject> TakeQueue(Host host, Session session, LiveSession live) {
+    var steering = new JsonArray();
+    var followUp = new JsonArray();
+    if (live.connection.managedBy != null) {
+      var fromPi = await RequireManaged(host, session).Request(new JsonObject { ["type"] = "clearQueue", ["sessionId"] = session.id });
+      AddStrings(steering, fromPi, "steering");
+      AddStrings(followUp, fromPi, "followUp");
+    }
+    try {
+      AddStrings(followUp, await live.connection.Request(new JsonObject { ["type"] = "queue", ["sessionId"] = session.id, ["op"] = "take" }), "followUp");
+    } catch (HttpError) {
+      // pi runs a plugin from before the plugin-held queue: nothing of it to take, which must not block a stop.
+    }
+    return new JsonObject { ["steering"] = steering, ["followUp"] = followUp };
+  }
+
+  static void AddStrings(JsonArray to, JsonElement from, string property) {
+    if (from.ValueKind == JsonValueKind.Object && from.TryGetProperty(property, out var list)) {
+      foreach (var item in list.EnumerateArray()) {
+        to.Add(item.GetString());
+      }
+    }
   }
 
   public record NameRequest(string? name);

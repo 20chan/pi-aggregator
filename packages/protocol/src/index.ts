@@ -40,17 +40,29 @@ export interface SessionInfo {
 export interface QueuedPrompt {
   mode: 'steer' | 'followUp';
   text: string;
+  /**
+   * Set on follow-ups held by the plugin (D33): those can be edited, reordered, removed or sent
+   * now. Items without an id are in pi's own queue, which extensions can't change.
+   */
+  id?: string;
+  /** Attached images. */
+  images?: number;
 }
+
+export type QueueOp =
+  'edit' | 'remove' | 'up' | 'down' | 'steer' | 'take' | 'resume';
 
 export interface LiveState {
   busy: boolean;
-  /** pi's steer/follow-up queue is not empty. */
+  /** Something is queued: pi's steer/follow-up queue or the plugin's follow-ups. */
   pending: boolean;
   /**
-   * pi's queue, the same one its TUI shows. Reconstructed by the plugin from input and delivery
-   * events (extensions can't read it directly), so treat it as a display, not a source of truth.
+   * Steering in pi's queue (reconstructed from input and delivery events, as extensions can't read
+   * it), then the plugin's follow-ups in delivery order.
    */
   queue?: QueuedPrompt[];
+  /** Follow-ups wait after a stop, like pi's own queue; they continue after the next run. */
+  queuePaused?: boolean;
   /** pi waits on a dialog only the terminal (or the host daemon) can answer. */
   waitingUi: { kind: string; title?: string } | null;
 }
@@ -153,6 +165,18 @@ export type ServerMessage =
   | { type: 'stop'; reqId: string; sessionId: string }
   /** Daemon sessions only (RPC `clear_queue`). Result data: `{ steering: string[]; followUp: string[] }`. */
   | { type: 'clearQueue'; reqId: string; sessionId: string }
+  /**
+   * The plugin's follow-up queue. `take` removes them all (result data: `{ followUp: string[] }`);
+   * `steer` sends one now, into the running turn; `resume` lifts the pause after a stop.
+   */
+  | {
+      type: 'queue';
+      reqId: string;
+      sessionId: string;
+      op: QueueOp;
+      id?: string;
+      text?: string;
+    }
   | { type: 'fork'; reqId: string; sessionId: string; entryId: string }
   | {
       type: 'ui_response';

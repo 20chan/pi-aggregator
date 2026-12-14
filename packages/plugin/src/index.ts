@@ -49,7 +49,10 @@ class Runtime {
         )
       : null;
     // Safety net for changes no event announces (e.g. terminal input queued during a run).
-    this.interval = setInterval(() => this.mirror.tick(), TICK_MS);
+    this.interval = setInterval(() => {
+      this.mirror.tick();
+      this.mirror.dispatch();
+    }, TICK_MS);
     this.interval.unref();
   }
 
@@ -140,9 +143,9 @@ export default function aggregator(pi: ExtensionAPI) {
   }
 
   pi.registerCommand('agg', {
-    description: 'pi-aggregator: login [url] | logout | status',
+    description: 'pi-aggregator: login [url] | logout | status | dequeue',
     getArgumentCompletions: (prefix) =>
-      ['login', 'logout', 'status']
+      ['login', 'logout', 'status', 'dequeue']
         .filter((c) => c.startsWith(prefix))
         .map((c) => ({ value: c, label: c })),
     handler: async (args, ctx) => {
@@ -179,6 +182,16 @@ export default function aggregator(pi: ExtensionAPI) {
           }
           return;
         }
+        case 'dequeue': {
+          const n = runtime?.mirror.dequeueToEditor() ?? 0;
+          ctx.ui.notify(
+            n
+              ? `${n} follow-up(s) moved to the editor.`
+              : 'No queued follow-ups.',
+            'info',
+          );
+          return;
+        }
         case 'logout':
           runtime?.stop();
           runtime = null;
@@ -210,12 +223,19 @@ export default function aggregator(pi: ExtensionAPI) {
   });
 
   const tick = () => runtime?.mirror.tick();
-  pi.on('agent_start', tick);
   pi.on('agent_end', tick);
-  pi.on('agent_settled', tick);
+  pi.on('agent_settled', (event) => runtime?.mirror.onSettled(event.aborted));
+  pi.on('agent_start', () => runtime?.mirror.onRunStart());
   pi.on('turn_end', tick);
   pi.on('input', (event) =>
-    runtime?.mirror.onInput(event.text, event.streamingBehavior),
+    runtime?.mirror.onInput(
+      event.text,
+      event.images,
+      event.streamingBehavior,
+      event.source,
+    )
+      ? { action: 'handled' as const }
+      : undefined,
   );
   pi.on('message_start', (event) =>
     runtime?.mirror.onMessageStart(event.message),

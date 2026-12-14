@@ -6,8 +6,8 @@ using Aggregator.Plugins;
 namespace Aggregator.Sockets;
 
 public record UiWait(string kind, string? title);
-public record QueuedPrompt(string mode, string text);
-public record LiveState(bool busy, bool pending, UiWait? waitingUi, QueuedPrompt[]? queue = null);
+public record QueuedPrompt(string mode, string text, string? id = null, int? images = null);
+public record LiveState(bool busy, bool pending, UiWait? waitingUi, QueuedPrompt[]? queue = null, bool? queuePaused = null);
 
 // What is connected right now. Nothing here is persisted; a restart starts empty and hosts reconnect.
 public class LiveSession(string userId, Session info, HostConnection connection, bool readOnly) {

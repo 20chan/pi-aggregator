@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { QueueTracker } from '../src/queue.ts';
+import { FollowUpQueue, QueueTracker } from '../src/queue.ts';
 
 test('steering is delivered before follow-ups, oldest first', () => {
   const q = new QueueTracker();
@@ -41,5 +41,43 @@ test('nothing pending clears it, except items pi may not have queued yet', () =>
 test('a user message with nothing queued changes nothing', () => {
   const q = new QueueTracker();
   q.onUserMessage();
+  assert.deepEqual(q.list, []);
+});
+
+test('follow-up queue: edit keeps images, reorder, remove, take', () => {
+  const q = new FollowUpQueue();
+  const a = q.add([{ type: 'text', text: 'a' }]);
+  const b = q.add([
+    { type: 'text', text: 'b' },
+    { type: 'image', data: 'x', mimeType: 'image/png' },
+  ]);
+  const c = q.add([{ type: 'text', text: 'c' }]);
+  q.edit(b.id, 'b edited');
+  assert.deepEqual(
+    q.list.map((i) => [i.text, i.images]),
+    [
+      ['a', undefined],
+      ['b edited', 1],
+      ['c', undefined],
+    ],
+  );
+  q.move(c.id, -1);
+  q.move(a.id, -1);
+  assert.deepEqual(
+    q.list.map((i) => i.text),
+    ['a', 'c', 'b edited'],
+  );
+  q.remove(a.id);
+  assert.throws(() => q.remove(a.id), /already sent or removed/);
+  q.edit(c.id, '  ');
+  assert.deepEqual(
+    q.list.map((i) => i.text),
+    ['b edited'],
+    'emptied text-only item is dropped',
+  );
+  assert.deepEqual(
+    q.take().map((i) => FollowUpQueue.text(i.content)),
+    ['b edited'],
+  );
   assert.deepEqual(q.list, []);
 });

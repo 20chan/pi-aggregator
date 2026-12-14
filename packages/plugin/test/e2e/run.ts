@@ -193,10 +193,11 @@ try {
 
   type Queue = { mode: string; text: string }[];
   const state = () =>
-    web.req<Summary & { live: { busy: boolean; queue?: Queue } | null }>(
-      'GET',
-      base(),
-    );
+    web.req<
+      Summary & {
+        live: { busy: boolean; queue?: Queue; queuePaused?: boolean } | null;
+      }
+    >('GET', base());
   const waitBusy = () =>
     waitFor('busy', async () => (await state()).live?.busy);
   const prompt = (t: string, deliverAs: 'steer' | 'followUp') =>
@@ -223,8 +224,23 @@ try {
     await waitIdle();
   });
 
+  type QItem = { mode: string; text: string; id?: string };
+  const queueOf = async () => ((await state()).live?.queue ?? []) as QItem[];
+  const op = (id: string, name: string, t?: string) =>
+    web.req('POST', `${base()}/queue/${id}`, { op: name, text: t });
+  // What the terminal shows for the plugin's queue: the last widget pi was asked to draw.
+  const terminalWidget = () =>
+    (pi?.records ?? [])
+      .filter(
+        (r) =>
+          r.type === 'extension_ui_request' &&
+          r.method === 'setWidget' &&
+          r.widgetKey === 'agg-queue',
+      )
+      .at(-1)?.widgetLines as string[] | undefined;
+
   await step(
-    "follow-ups from the web go into pi's own queue, shown on both sides, delivered in order",
+    'follow-ups wait in the plugin queue, show in the terminal widget, run in order',
     async () => {
       const long = `slow ${'x'.repeat(90)}`;
       await prompt(long, 'followUp');
@@ -232,17 +248,23 @@ try {
       for (const t of ['q1', 'q2']) {
         assert.equal((await prompt(t, 'followUp')).delivered, 'followUp');
       }
-      await waitFor('pi queued both', async () =>
-        ['q1', 'q2'].every((t) => piQueued().includes(t)),
-      );
       const shown = await waitFor('web shows the queue', async () => {
-        const queue = (await state()).live?.queue ?? [];
-        return queue.length === 2 && queue;
+        const q = await queueOf();
+        return q.length === 2 && q;
       });
-      assert.deepEqual(shown, [
-        { mode: 'followUp', text: 'q1' },
-        { mode: 'followUp', text: 'q2' },
-      ]);
+      assert.deepEqual(
+        shown.map((q) => [q.mode, q.text, Boolean(q.id)]),
+        [
+          ['followUp', 'q1', true],
+          ['followUp', 'q2', true],
+        ],
+      );
+      await waitFor('terminal widget', async () =>
+        ['Follow-up: q1', 'Follow-up: q2'].every((l) =>
+          terminalWidget()?.includes(l),
+        ),
+      );
+      assert.ok(!piQueued().includes('q1'), "not in pi's own queue");
       await waitFor(
         'drained',
         async () => (await userTexts()).includes('q2'),
@@ -250,15 +272,61 @@ try {
       );
       await waitIdle();
       assert.deepEqual((await userTexts()).slice(-3), [long, 'q1', 'q2']);
+      await waitFor('queue empty', async () => (await queueOf()).length === 0);
       await waitFor(
-        'web queue empty',
-        async () => (await state()).live?.queue?.length === 0,
+        'widget cleared',
+        async () => terminalWidget() === undefined,
       );
     },
   );
 
   await step(
-    'prompts queued on the pi side (terminal / RPC) show in the web queue',
+    'manage the queue from the web: edit, reorder, remove, send now',
+    async () => {
+      await prompt(`busy ${'m'.repeat(260)}`, 'followUp');
+      await waitBusy();
+      for (const t of ['one', 'two', 'three', 'four']) {
+        await prompt(t, 'followUp');
+      }
+      let q = await waitFor('queued', async () => {
+        const list = await queueOf();
+        return list.length === 4 && list;
+      });
+      const id = (t: string) => q.find((i) => i.text === t)?.id as string;
+      await op(id('two'), 'edit', 'two edited');
+      await op(id('three'), 'up');
+      await op(id('one'), 'remove');
+      await op(id('four'), 'steer');
+      q = await queueOf();
+      assert.deepEqual(
+        q.filter((i) => i.id).map((i) => i.text),
+        ['three', 'two edited'],
+      );
+      // "send now" hands it to pi as steering, until pi delivers it.
+      assert.ok(
+        q.some((i) => i.mode === 'steer' && i.text === 'four' && !i.id) ||
+          (await userTexts()).includes('four'),
+      );
+      await assert.rejects(op(id('one'), 'remove'), /already sent or removed/);
+      await waitFor(
+        'steered before the follow-ups',
+        async () => (await userTexts()).includes('four'),
+        30_000,
+      );
+      await waitFor(
+        'drained',
+        async () => (await userTexts()).includes('two edited'),
+        30_000,
+      );
+      await waitIdle();
+      const texts = await userTexts();
+      assert.deepEqual(texts.slice(-3), ['four', 'three', 'two edited']);
+      assert.ok(!texts.includes('one') && !texts.includes('two'));
+    },
+  );
+
+  await step(
+    'prompts queued on the pi side (terminal / RPC) are managed the same way',
     async () => {
       await prompt(`busy ${'w'.repeat(90)}`, 'followUp');
       await waitBusy();
@@ -267,14 +335,22 @@ try {
         message: 'typed in the terminal',
         streamingBehavior: 'followUp',
       });
-      await waitFor('web sees it', async () =>
-        (await state()).live?.queue?.some(
-          (q) => q.text === 'typed in the terminal',
+      const item = await waitFor('web sees it', async () =>
+        (await queueOf()).find(
+          (q) => q.text === 'typed in the terminal' && q.id,
         ),
+      );
+      await op(
+        item.id as string,
+        'edit',
+        'typed in the terminal, edited on the web',
       );
       await waitFor(
         'delivered',
-        async () => (await userTexts()).includes('typed in the terminal'),
+        async () =>
+          (await userTexts()).includes(
+            'typed in the terminal, edited on the web',
+          ),
         30_000,
       );
       await waitIdle();
@@ -297,35 +373,54 @@ try {
   });
 
   await step(
-    'stop on a terminal session aborts the run; queued prompts stay queued until the next prompt, as in pi',
+    'stop takes the queued follow-ups back for the composer (Esc in pi)',
     async () => {
       await prompt(`abort-me ${'z'.repeat(200)}`, 'followUp');
       await waitBusy();
+      await prompt('take me back', 'followUp');
+      await waitFor('queued', async () =>
+        (await queueOf()).some((q) => q.text === 'take me back'),
+      );
+      const restored = await web.req<{ followUp: string[] }>(
+        'POST',
+        `${base()}/abort`,
+        { restoreQueue: true },
+      );
+      assert.deepEqual(restored.followUp, ['take me back']);
+      await waitIdle();
+      await new Promise((r) => setTimeout(r, 1500));
+      assert.deepEqual(await queueOf(), []);
+      assert.ok(!(await userTexts()).includes('take me back'));
+    },
+  );
+
+  await step(
+    'a stop from the terminal pauses the queue until resumed, as in pi',
+    async () => {
+      await prompt(`abort-me-too ${'z'.repeat(200)}`, 'followUp');
+      await waitBusy();
       await prompt('after the stop', 'followUp');
       await waitFor('queued', async () =>
-        piQueued().includes('after the stop'),
+        (await queueOf()).some((q) => q.text === 'after the stop'),
       );
-      assert.equal(
-        await web.req('POST', `${base()}/abort`, { restoreQueue: true }),
-        null,
-      );
+      await pi?.request({ type: 'abort' });
       await waitIdle();
-      await new Promise((r) => setTimeout(r, 2500));
-      assert.deepEqual((await state()).live?.queue, [
-        { mode: 'followUp', text: 'after the stop' },
-      ]);
-      assert.ok(!(await userTexts()).includes('after the stop'));
-      await prompt('next prompt', 'followUp');
       await waitFor(
-        'queued prompt ran after the next one',
+        'paused',
+        async () => (await state()).live?.queuePaused === true,
+      );
+      await new Promise((r) => setTimeout(r, 2000));
+      assert.ok(
+        !(await userTexts()).includes('after the stop'),
+        'not sent while paused',
+      );
+      await op('all', 'resume');
+      await waitFor(
+        'resumed and ran',
         async () => (await userTexts()).includes('after the stop'),
         30_000,
       );
       await waitIdle();
-      assert.deepEqual((await userTexts()).slice(-2), [
-        'next prompt',
-        'after the stop',
-      ]);
       const assistants = (await entriesOf()).filter(
         (r) => r.entry.message?.role === 'assistant',
       );
