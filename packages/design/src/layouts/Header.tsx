@@ -14,21 +14,27 @@ export function Header(props: HeaderProps) {
 
   return (
     <header className="px-(--layout-padding) w-full fixed top-0 z-100 h-(--header-height) bg-bg">
-      <div className="h-full flex items-center border-b border-fg">
+      <div className="h-full flex items-center gap-1.5 border-b border-fg">
         {onMenuClick && (
           <button
             type="button"
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={menuOpen}
             onClick={onMenuClick}
-            className="lg:hidden mr-2 cursor-pointer"
+            className="lg:hidden -ml-1.5 size-9 flex items-center justify-center cursor-pointer"
           >
-            {menuOpen ? <X size={22} /> : <Menu size={22} />}
+            {menuOpen ? (
+              <X className="size-5.5" />
+            ) : (
+              <Menu className="size-5.5" />
+            )}
           </button>
         )}
-        <NavLink to="/" className="text-2xl font-bold">
-          {Icon && <Icon size={28} className="inline-block mr-2" />}
-          {title}
+        <NavLink to="/" kind="none" className="flex items-center gap-2 min-w-0">
+          {Icon && <Icon className="size-5.5 lg:size-6 shrink-0" />}
+          <span className="text-xl lg:text-2xl font-bold leading-none truncate">
+            {title}
+          </span>
         </NavLink>
       </div>
     </header>

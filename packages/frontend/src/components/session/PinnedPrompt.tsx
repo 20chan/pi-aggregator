@@ -97,7 +97,7 @@ export function PinnedPrompt({
     <div className="sticky top-[calc(var(--header-height)+var(--session-bar-height))] z-20 h-0">
       <button
         type="button"
-        className="absolute inset-x-0 top-0 flex flex-row items-start gap-2 px-2 py-1 text-left text-sm leading-snug cursor-pointer bg-[color-mix(in_srgb,var(--color-fg)_10%,var(--color-bg))] border-l-2 border-fg shadow-[0_2px_6px_rgb(0_0_0/0.15)]"
+        className="absolute inset-x-0 top-0 flex flex-row items-start gap-2 px-2 py-1 text-left text-sm leading-snug cursor-pointer bg-[color-mix(in_srgb,var(--color-fg)_10%,var(--color-bg))] border-l-2 border-fg border-b border-b-muted"
         aria-expanded={expanded}
         title={expanded ? 'collapse' : 'show the whole prompt'}
         onClick={() => setExpanded(!expanded)}

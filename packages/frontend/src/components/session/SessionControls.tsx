@@ -49,98 +49,114 @@ export function SessionControls({
   const error =
     models.error ?? change.error ?? compact.error ?? remove.error ?? stop.error;
 
+  const showActions =
+    drivable ||
+    (owner && state?.connected && state.daemon) ||
+    (owner && !state?.connected);
+
   return (
-    <div className="space-y-2">
-      {drivable && (
-        <div className="flex flex-row flex-wrap gap-2 items-center">
-          <label className="flex flex-row gap-1 items-center min-w-0">
-            <span className="text-muted">model</span>
-            <select
-              className={inputClass}
-              value={state?.model ?? ''}
-              disabled={!models.data || change.isPending}
-              onChange={(e) => change.mutate({ model: e.target.value })}
-            >
-              {!models.data && <option>{state?.model ?? '…'}</option>}
-              {models.data?.models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id}
+    <>
+      <dt>model</dt>
+      <dd>
+        {drivable ? (
+          <select
+            aria-label="model"
+            className={`${inputClass} w-full max-w-80`}
+            value={state?.model ?? ''}
+            disabled={!models.data || change.isPending}
+            onChange={(e) => change.mutate({ model: e.target.value })}
+          >
+            {!models.data && <option>{state?.model ?? '…'}</option>}
+            {models.data?.models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.id}
+              </option>
+            ))}
+          </select>
+        ) : (
+          (state?.model ?? '—')
+        )}
+      </dd>
+      <dt>thinking</dt>
+      <dd>
+        {drivable ? (
+          <select
+            aria-label="thinking"
+            className={`${inputClass} w-full max-w-80`}
+            value={state?.thinking ?? 'off'}
+            disabled={!models.data || change.isPending}
+            onChange={(e) => change.mutate({ thinking: e.target.value })}
+          >
+            {(models.data?.thinkingLevels ?? [state?.thinking ?? 'off']).map(
+              (level) => (
+                <option key={level} value={level}>
+                  {level}
                 </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-row gap-1 items-center">
-            <span className="text-muted">thinking</span>
-            <select
-              className={inputClass}
-              value={state?.thinking ?? 'off'}
-              disabled={!models.data || change.isPending}
-              onChange={(e) => change.mutate({ thinking: e.target.value })}
-            >
-              {(models.data?.thinkingLevels ?? [state?.thinking ?? 'off']).map(
-                (level) => (
-                  <option key={level} value={level}>
-                    {level}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
-        </div>
+              ),
+            )}
+          </select>
+        ) : (
+          (state?.thinking ?? 'off')
+        )}
+      </dd>
+      {showActions && (
+        <>
+          <dt>actions</dt>
+          <dd className="flex flex-row flex-wrap gap-1">
+            {drivable && (
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={compact.isPending || state?.live?.busy}
+                onClick={() => compact.mutate()}
+              >
+                compact
+              </button>
+            )}
+            {owner && state?.daemon && state.connected && (
+              <button
+                type="button"
+                className={dangerButtonClass}
+                disabled={stop.isPending}
+                onClick={() => {
+                  if (
+                    confirm(
+                      'Stop this pi process? The session can be resumed later.',
+                    )
+                  ) {
+                    stop.mutate();
+                  }
+                }}
+              >
+                stop process
+              </button>
+            )}
+            {owner && !state?.connected && (
+              <button
+                type="button"
+                className={dangerButtonClass}
+                disabled={remove.isPending}
+                onClick={() => {
+                  if (
+                    confirm(
+                      'Delete this mirrored session (and its subagent children) from the aggregator? The pi session file on the host is kept.',
+                    )
+                  ) {
+                    remove.mutate();
+                  }
+                }}
+              >
+                delete mirror
+              </button>
+            )}
+          </dd>
+        </>
       )}
-      <div className="flex flex-row flex-wrap gap-1">
-        {drivable && (
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={compact.isPending || state?.live?.busy}
-            onClick={() => compact.mutate()}
-          >
-            compact
-          </button>
-        )}
-        {owner && state?.daemon && state.connected && (
-          <button
-            type="button"
-            className={dangerButtonClass}
-            disabled={stop.isPending}
-            onClick={() => {
-              if (
-                confirm(
-                  'Stop this pi process? The session can be resumed later.',
-                )
-              ) {
-                stop.mutate();
-              }
-            }}
-          >
-            stop process
-          </button>
-        )}
-        {owner && !state?.connected && (
-          <button
-            type="button"
-            className={dangerButtonClass}
-            disabled={remove.isPending}
-            onClick={() => {
-              if (
-                confirm(
-                  'Delete this mirrored session (and its subagent children) from the aggregator? The pi session file on the host is kept.',
-                )
-              ) {
-                remove.mutate();
-              }
-            }}
-          >
-            delete mirror
-          </button>
-        )}
-      </div>
-      {error && <div className="text-red">{error.message}</div>}
-      <div className="border-t border-muted pt-1">
-        <div className="text-muted mb-1">images &amp; files</div>
+      {error && <dd className="col-span-2 text-red">{error.message}</dd>}
+      <dt>files</dt>
+      <dd>
         <ArtifactsPanel canFetch={owner && Boolean(state?.connected)} />
-      </div>
-    </div>
+      </dd>
+    </>
   );
 }

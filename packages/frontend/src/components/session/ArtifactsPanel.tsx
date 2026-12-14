@@ -42,7 +42,8 @@ export function ArtifactsPanel({ canFetch }: { canFetch: boolean }) {
         >
           <input
             className={`${inputClass} flex-1`}
-            placeholder="path on the host (relative to cwd)"
+            placeholder="path on the host"
+            title="absolute, or relative to the session directory"
             value={path}
             onChange={(e) => setPath(e.target.value)}
             aria-label="file path"

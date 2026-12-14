@@ -370,6 +370,7 @@ Open:
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-14 · UI · Polish: header icons/title share one size and center line; nav with icons, active state, mobile drawer with backdrop and account footer; session details as an aligned label/value list without shadows (pinned prompt flat too). Vendored design diverges from example.com, listed in packages/design/README.md.
 - 2026-12-14 · UI · Desktop: the session bar spans the prompt list and the transcript; the prompt list sticks below it.
 - 2026-12-14 · UI · Session bar on mobile: only name, status and ⌄; rename and model move into the unfolded panel (which has rename on every screen size). Desktop bar unchanged.
 - 2026-12-14 · UI · Session header replaced by a sticky one-line bar (name ✎, status, model chip, ⌄ for host/cwd/thinking/compact/stop/files as an overlay panel that never shifts the transcript). Pinned prompt, prompt jumps and scroll anchoring measure from the bar.

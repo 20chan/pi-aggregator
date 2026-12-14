@@ -209,48 +209,56 @@ export function SessionBar({
         )}
       </div>
       {details && (
-        <div className="absolute inset-x-0 top-full z-10 bg-bg border border-fg p-2 space-y-2 text-sm max-h-[70dvh] overflow-y-auto shadow-[0_4px_12px_rgb(0_0_0/0.2)]">
-          {renamingInPanel ? (
-            <NameEditor
-              base={base}
-              name={s.name ?? ''}
-              onDone={() => setRenamingInPanel(false)}
-            />
-          ) : (
-            <div className="flex flex-row items-center gap-2 min-w-0">
-              <span className="text-muted shrink-0">name</span>
-              <span
-                className={`min-w-0 break-words ${s.name ? 'font-bold' : 'text-muted'}`}
-              >
-                {s.name ?? 'none (showing the first prompt)'}
-              </span>
-              {canRename && (
-                <button
-                  type="button"
-                  className={`${buttonClass} shrink-0 ml-auto`}
-                  onClick={() => setRenamingInPanel(true)}
-                >
-                  rename
-                </button>
+        <div className="absolute inset-x-0 lg:left-auto lg:w-2xl top-full z-10 bg-bg border border-t-0 border-fg px-3 py-2 text-sm max-h-[70dvh] overflow-y-auto">
+          <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 items-baseline [&>dt]:text-muted [&>dd]:min-w-0">
+            <dt>name</dt>
+            <dd>
+              {renamingInPanel ? (
+                <NameEditor
+                  base={base}
+                  name={s.name ?? ''}
+                  onDone={() => setRenamingInPanel(false)}
+                />
+              ) : (
+                <div className="flex flex-row items-baseline gap-2">
+                  <span
+                    className={s.name ? 'font-bold break-words' : 'text-muted'}
+                  >
+                    {s.name ?? 'first prompt (not named)'}
+                  </span>
+                  {canRename && (
+                    <button
+                      type="button"
+                      className="ml-auto shrink-0 text-muted underline cursor-pointer hover:text-fg"
+                      onClick={() => setRenamingInPanel(true)}
+                    >
+                      rename
+                    </button>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-          <div className="text-muted flex flex-row flex-wrap gap-x-3">
-            <span>{summary.hostName}</span>
-            <span className="break-all">{s.cwd}</span>
-            {s.model && !drivable && <span>{s.model}</span>}
-            {s.thinking && s.thinking !== 'off' && (
-              <span>thinking {s.thinking}</span>
+            </dd>
+            <dt>host</dt>
+            <dd>{summary.hostName}</dd>
+            <dt>directory</dt>
+            <dd className="break-all">{s.cwd}</dd>
+            {s.readOnly && (
+              <>
+                <dt>access</dt>
+                <dd>read-only (subagent)</dd>
+              </>
             )}
-            {s.readOnly && <span>read-only (subagent)</span>}
-          </div>
-          {waiting && !s.uiRequest && (
-            <div className="text-yellow">
-              waiting for input on the host terminal
-              {waiting.title ? `: ${waiting.title}` : ''}
-            </div>
-          )}
-          <SessionControls base={base} state={state} access={access} />
+            {waiting && !s.uiRequest && (
+              <>
+                <dt>waiting</dt>
+                <dd className="text-yellow">
+                  for input on the host terminal
+                  {waiting.title ? `: ${waiting.title}` : ''}
+                </dd>
+              </>
+            )}
+            <SessionControls base={base} state={state} access={access} />
+          </dl>
         </div>
       )}
     </div>
