@@ -9,9 +9,6 @@ Design, milestones and code style: [PLAN.md](PLAN.md).
 
 ### Sessions
 
-Every pi on every machine in one list: live status, host, directory, subagent children, and
-sessions that exist only on disk.
-
 <table>
   <tr><th>Desktop</th><th>Mobile</th></tr>
   <tr>
@@ -22,9 +19,6 @@ sessions that exist only on disk.
 
 ### Session
 
-The mirrored transcript with tool calls, images and markdown, the prompt list, model and
-thinking controls, and a composer that sends into pi's own queue.
-
 <table>
   <tr><th>Desktop</th><th>Mobile</th></tr>
   <tr>
@@ -34,9 +28,6 @@ thinking controls, and a composer that sends into pi's own queue.
 </table>
 
 ### Hosts
-
-Pair a machine with a one-time code, see which are online or run the host daemon, and share a
-machine with teammates.
 
 <img src="docs/images/hosts-desktop.png" alt="Connected machines on desktop" width="600">
 
