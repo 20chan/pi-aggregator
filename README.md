@@ -221,6 +221,12 @@ WantedBy=default.target
   to `backend`, so browsers see one origin. It is the only published port: `127.0.0.1:5400`.
 - `backend` (`src/Aggregator.Api/Dockerfile`): the API, not reachable from outside.
 
+Both services have health checks: `docker compose ps` shows `(healthy)`, and `web` starts once
+`backend` is healthy. `backend` checks `GET /api/health`, which needs no login and answers `ok`
+when the server is up and its database opens; use the same URL for an outside uptime monitor
+(`https://agg.example.com/api/health`). `web` checks that it serves the app. Details:
+`docker inspect --format '{{json .State.Health}}' pi-aggregator-backend-1`.
+
 Everything persistent (SQLite databases, encrypted files, login cookie keys) is in the `data`
 volume. Back it up together with `AGG_MASTER_KEY`; neither is useful without the other.
 `X-Forwarded-*` headers from your TLS proxy pass through `web` to `backend`, which trusts the

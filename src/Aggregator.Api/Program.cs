@@ -143,6 +143,14 @@ app.Services.UseScheduler(scheduler => {
 });
 
 app.MapControllers();
+// For docker / uptime checks: no login; fails if the database can't be opened.
+app.MapGet("/api/health", () => {
+  using var conn = Database.Root();
+  using var command = conn.CreateCommand();
+  command.CommandText = "SELECT 1";
+  command.ExecuteScalar();
+  return Results.Text("ok");
+});
 app.Map("/ws/host", (HttpContext context, ILogger<HostConnection> logger) => HostSocket.Handle(context, logger));
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
