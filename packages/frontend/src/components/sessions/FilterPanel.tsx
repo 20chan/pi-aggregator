@@ -31,7 +31,7 @@ export interface FilterPanelProps {
 
 const COLUMNS = Object.keys(FILTER_COLUMNS) as FilterColumn[];
 
-/** One section per column, like Langfuse's filter sidebar; active ones first. */
+/** One section per column, like Langfuse's filter sidebar, always in the same order. */
 export function FilterPanel({
   filters,
   onChange,
@@ -48,7 +48,6 @@ export function FilterPanel({
       ]),
   );
   const active = COLUMNS.filter((c) => ofColumn(filters, c).length > 0);
-  const ordered = [...active, ...COLUMNS.filter((c) => !active.includes(c))];
 
   return (
     <div className="text-sm">
@@ -75,15 +74,13 @@ export function FilterPanel({
           <X size={16} />
         </button>
       </div>
-      {ordered.map((column, i) => (
+      {COLUMNS.map((column) => (
         <Facet
           key={column}
           column={column}
           filters={filters}
           onChange={onChange}
           expanded={open.has(column)}
-          // A hairline between the active block and the rest.
-          separated={i === active.length && active.length > 0}
           onToggle={() =>
             setOpen((prev) => {
               const next = new Set(prev);
@@ -120,7 +117,6 @@ function Facet({
   filters,
   onChange,
   expanded,
-  separated,
   onToggle,
   children,
 }: {
@@ -128,16 +124,13 @@ function Facet({
   filters: Filter[];
   onChange: (filters: Filter[]) => void;
   expanded: boolean;
-  separated: boolean;
   onToggle: () => void;
   children: React.ReactNode;
 }) {
   const summary = facetSummary(filters, column);
   const label = FILTER_COLUMNS[column].label;
   return (
-    <section
-      className={`border-b border-muted/30 ${separated ? 'mt-2 border-t border-t-muted' : ''}`}
-    >
+    <section className="border-b border-muted/30">
       <div className="group relative">
         <button
           type="button"
