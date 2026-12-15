@@ -82,7 +82,7 @@ function RouteComponent() {
               // Its line runs edge to edge, like the prompt panel below it.
               className="xl:col-span-3 xl:-mx-(--layout-padding) xl:px-(--layout-padding)"
             />
-            <aside className="hidden xl:block -ml-(--layout-padding) -mb-(--layout-padding)">
+            <aside className="hidden xl:block -ml-(--layout-padding)">
               <div className="sticky top-[calc(var(--header-height)+var(--session-bar-height))] h-[calc(100dvh-var(--header-height)-var(--session-bar-height))] overflow-y-auto pb-2">
                 <div className="sticky top-0 z-10 bg-bg font-bold uppercase text-sm px-(--layout-padding) py-0.5 border-b border-muted mb-1">
                   prompts ({prompts.length})
