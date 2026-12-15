@@ -159,7 +159,8 @@ function RouteComponent() {
     />
   );
   return (
-    <Page>
+    // At xl the filter panel runs to the bottom of the screen.
+    <Page className="xl:flex xl:flex-col xl:pb-0">
       <FilterBar
         query={query}
         filtersOpen={wide ? rail : sheet}
@@ -186,13 +187,15 @@ function RouteComponent() {
         style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
         className={
           rail
-            ? 'xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)] xl:items-start'
+            ? 'xl:flex-1 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)]'
             : ''
         }
       >
         {rail && (
-          <aside className="max-xl:hidden sticky top-[calc(var(--header-height)+var(--layout-padding))] max-h-[calc(100dvh-var(--header-height)-2*var(--layout-padding))] overflow-y-auto">
-            {panel(toggleFilters)}
+          <aside className="max-xl:hidden -ml-(--layout-padding)">
+            <div className="sticky top-(--header-height) max-h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
+              {panel(toggleFilters)}
+            </div>
           </aside>
         )}
         {rail && (
@@ -204,7 +207,7 @@ function RouteComponent() {
             className="max-xl:hidden"
           />
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 xl:pb-(--layout-padding)">
           <SessionTable
             rows={filtered}
             sorting={sorting}

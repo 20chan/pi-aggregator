@@ -48,7 +48,7 @@ export function PaneDivider({
       aria-valuemin={MIN}
       aria-valuemax={MAX}
       tabIndex={0}
-      className={`group relative self-stretch w-4 cursor-col-resize touch-none select-none focus:outline-none ${className}`}
+      className={`group relative self-stretch w-(--layout-padding) cursor-col-resize touch-none select-none focus:outline-none ${className}`}
       onPointerDown={(e) => {
         if (e.button !== 0) {
           return;
@@ -88,7 +88,7 @@ export function PaneDivider({
       }}
     >
       <div
-        className={`absolute inset-y-0 left-1/2 -translate-x-1/2 ${
+        className={`absolute inset-y-0 left-0 ${
           dragging
             ? 'w-0.5 bg-fg'
             : 'w-px bg-muted group-hover:w-0.5 group-hover:bg-fg group-focus-visible:w-0.5 group-focus-visible:bg-fg'

@@ -376,6 +376,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-15 · UI · Left panes as full-height panels (variant B): from the nav border to the divider line, inner padding = layout padding, full-width row highlight with a 2px bar; the session title bar's line runs edge to edge; phone drawer/sheet rows match.
 - 2026-12-15 · UI · Prompt list spacing back to the original (inset rows, left bar on the current prompt); kept: pinned PROMPTS (n) header (count in the phone drawer too) and duration-left / date-time-right.
 - 2026-12-15 · UI · Prompt list rows and the PROMPTS (n) header share a 0.5rem inner padding; the header stays pinned while the list scrolls (docked and in the phone drawer, which now shows the count too).
 - 2026-12-15 · UI · Prompt list: rows flush with the PROMPTS header (no inset/left bar), duration next to #n, full date and time (YYYY-MM-DD HH:mm) on the right.

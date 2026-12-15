@@ -51,7 +51,7 @@ export function FilterPanel({
 
   return (
     <div className="text-sm">
-      <div className="flex flex-row items-center gap-2 pb-1 border-b border-fg">
+      <div className="flex flex-row items-center gap-2 px-(--layout-padding) pb-1 border-b border-fg">
         <span className="font-bold uppercase">filters</span>
         {active.length > 0 && (
           <span className="bg-fg text-bg px-1 text-xs">{active.length}</span>
@@ -135,7 +135,7 @@ function Facet({
         <button
           type="button"
           aria-expanded={expanded}
-          className="w-full flex flex-row flex-wrap items-baseline gap-x-2 py-1.5 pr-5 text-left cursor-pointer hover:bg-fg/5"
+          className="w-full flex flex-row flex-wrap items-baseline gap-x-2 py-1.5 pl-(--layout-padding) pr-[calc(var(--layout-padding)+1.25rem)] text-left cursor-pointer hover:bg-fg/5"
           onClick={onToggle}
         >
           <span className="truncate">{label}</span>
@@ -149,14 +149,14 @@ function Facet({
           <button
             type="button"
             aria-label={`clear ${label} filter`}
-            className="absolute right-0 top-1.5 cursor-pointer text-muted hover:text-red"
+            className="absolute right-(--layout-padding) top-1.5 cursor-pointer text-muted hover:text-red"
             onClick={() => onChange(setColumn(filters, column, []))}
           >
             <X size={14} />
           </button>
         )}
       </div>
-      {expanded && <div className="pb-2">{children}</div>}
+      {expanded && <div className="px-(--layout-padding) pb-2">{children}</div>}
     </section>
   );
 }
@@ -180,7 +180,7 @@ function Options({
       {values.map((value) => (
         <li
           key={value}
-          className="group flex flex-row items-center gap-2 py-0.5 hover:bg-fg/5"
+          className="group flex flex-row items-center gap-2 py-0.5 -mx-(--layout-padding) px-(--layout-padding) hover:bg-fg/5"
         >
           <label className="flex flex-1 min-w-0 flex-row items-center gap-2 cursor-pointer">
             <input
@@ -338,7 +338,7 @@ export function FilterSheet({
         aria-label="filters"
         className="fixed inset-x-0 bottom-0 z-90 h-[85svh] flex flex-col bg-bg border-t border-fg pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="flex-1 overflow-y-auto p-(--layout-padding)">
+        <div className="flex-1 overflow-y-auto py-(--layout-padding)">
           {children}
         </div>
         <div className="border-t border-muted p-(--layout-padding)">
