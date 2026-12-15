@@ -33,7 +33,7 @@ function RouteComponent() {
   });
 
   return (
-    <Page className="sm:max-w-sm sm:mx-auto sm:mt-[12vh]">
+    <Page className="max-w-sm">
       <Box>
         <Box.Header title="log in" uppercase />
         {config.data?.password && (
@@ -82,7 +82,7 @@ function RouteComponent() {
         )}
         {config.data?.oidc && (
           <a
-            className={`${buttonClass} ${config.data.password ? 'mt-3' : ''}`}
+            className={`${buttonClass} inline-block ${config.data.password ? 'mt-3' : ''}`}
             href={`/api/auth/oidc?redirect=${encodeURIComponent(target)}`}
           >
             log in with SSO

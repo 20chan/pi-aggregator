@@ -376,7 +376,6 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
-- 2026-12-15 · UI · Layout audit (phone/laptop/desktop, every page): session table fits its width (name column takes the rest, columns drop by container width, second line on narrow, phone card rows); one control height (h-7) for fields and buttons; session bar flush under the header with no gap to the prompt panel; filter and table header lines aligned; drawers as side panels from sm; composer grows with wrapped lines; login centred.
 - 2026-12-15 · docs/UI · README previews retaken (full-height panels, 12rem nav). Fix: the prompt panel's negative bottom margin made the session page 12px taller, shifting the nav up when scrolled to the end.
 - 2026-12-15 · UI · Left panes as full-height panels (variant B): from the nav border to the divider line, inner padding = layout padding, full-width row highlight with a 2px bar; the session title bar's line runs edge to edge; phone drawer/sheet rows match.
 - 2026-12-15 · UI · Prompt list spacing back to the original (inset rows, left bar on the current prompt); kept: pinned PROMPTS (n) header (count in the phone drawer too) and duration-left / date-time-right.

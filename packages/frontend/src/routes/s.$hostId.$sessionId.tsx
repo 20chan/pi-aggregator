@@ -71,8 +71,7 @@ function RouteComponent() {
         <ForkContext value={forkable ? hostId : null}>
           <Page
             style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
-            // No top padding: the bar sits on the header line whether or not it is stuck.
-            className="py-0 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)] xl:content-start"
+            className="pb-0 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)] xl:content-start"
           >
             <SessionBar
               summary={summary}
@@ -98,7 +97,7 @@ function RouteComponent() {
               onReset={resetPaneWidth}
               className="max-xl:hidden"
             />
-            <div className="flex flex-col min-h-[calc(100dvh-var(--header-height)-var(--session-bar-height))] min-w-0 pt-2">
+            <div className="flex flex-col min-h-[calc(100dvh-var(--header-height)-var(--layout-padding))] min-w-0">
               <div className="flex-1">
                 <Transcript stream={stream} branch={branch} prompts={prompts} />
               </div>

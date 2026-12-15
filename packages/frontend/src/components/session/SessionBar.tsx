@@ -142,7 +142,7 @@ export function SessionBar({
       ref={bar}
       data-session-bar
       className={cn(
-        'sticky top-(--header-height) z-30 bg-bg border-b border-muted',
+        'sticky top-(--header-height) z-30 bg-bg border-b border-muted mb-2',
         className,
       )}
     >

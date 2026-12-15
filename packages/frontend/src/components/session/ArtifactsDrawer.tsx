@@ -37,30 +37,20 @@ export function ArtifactsDrawer({ canFetch }: { canFetch: boolean }) {
       </button>
       {open &&
         createPortal(
-          <>
-            <button
-              type="button"
-              // Click-outside only; the ✕ and Esc are the accessible ways out.
-              aria-hidden="true"
-              tabIndex={-1}
-              className="max-sm:hidden fixed inset-x-0 bottom-0 top-(--header-height) z-80 bg-fg/30 cursor-default"
-              onClick={() => setOpen(false)}
-            />
-            <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg p-(--layout-padding) overflow-y-auto sm:left-auto sm:w-[28rem] sm:border-l sm:border-fg">
-              <div className="flex flex-row items-center mb-2">
-                <span className="font-bold uppercase flex-1">artifacts</span>
-                <button
-                  type="button"
-                  aria-label="close artifacts"
-                  className="cursor-pointer"
-                  onClick={() => setOpen(false)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              <ArtifactsPanel canFetch={canFetch} />
+          <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg p-(--layout-padding) overflow-y-auto lg:left-auto lg:w-[32rem] lg:border-l lg:border-fg">
+            <div className="flex flex-row items-center mb-2">
+              <span className="font-bold uppercase flex-1">artifacts</span>
+              <button
+                type="button"
+                aria-label="close artifacts"
+                className="cursor-pointer"
+                onClick={() => setOpen(false)}
+              >
+                <X size={20} />
+              </button>
             </div>
-          </>,
+            <ArtifactsPanel canFetch={canFetch} />
+          </div>,
           document.body,
         )}
     </>

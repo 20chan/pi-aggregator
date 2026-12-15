@@ -159,33 +159,22 @@ export function PromptDrawer(props: PromptListProps) {
       </button>
       {open &&
         createPortal(
-          <>
-            <button
-              type="button"
-              // Click-outside only; the ✕ and Esc are the accessible ways out.
-              aria-hidden="true"
-              tabIndex={-1}
-              className="max-sm:hidden xl:hidden fixed inset-x-0 bottom-0 top-(--header-height) z-80 bg-fg/30 cursor-default"
-              onClick={() => setOpen(false)}
-            />
-            {/* Phones: full screen. Wider: a left drawer the width of the docked list. */}
-            <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg pb-(--layout-padding) overflow-y-auto xl:hidden sm:right-auto sm:w-96 sm:border-r sm:border-fg">
-              <div className="sticky top-0 z-10 bg-bg flex flex-row items-center px-(--layout-padding) pt-(--layout-padding) pb-0.5 mb-1 border-b border-muted">
-                <span className="font-bold uppercase flex-1">
-                  prompts ({props.prompts.length})
-                </span>
-                <button
-                  type="button"
-                  aria-label="close prompts"
-                  className="cursor-pointer"
-                  onClick={() => setOpen(false)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              <PromptList {...props} onPick={() => setOpen(false)} />
+          <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg pb-(--layout-padding) overflow-y-auto xl:hidden">
+            <div className="sticky top-0 z-10 bg-bg flex flex-row items-center px-(--layout-padding) pt-(--layout-padding) pb-0.5 mb-1 border-b border-muted">
+              <span className="font-bold uppercase flex-1">
+                prompts ({props.prompts.length})
+              </span>
+              <button
+                type="button"
+                aria-label="close prompts"
+                className="cursor-pointer"
+                onClick={() => setOpen(false)}
+              >
+                <X size={20} />
+              </button>
             </div>
-          </>,
+            <PromptList {...props} onPick={() => setOpen(false)} />
+          </div>,
           document.body,
         )}
     </>
