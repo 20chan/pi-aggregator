@@ -1,8 +1,9 @@
+// One height for every field and button, so they line up in toolbars and forms.
 export const inputClass =
-  'bg-transparent border border-muted px-1 min-w-0 focus:outline-none focus:border-fg';
+  'h-7 bg-transparent border border-muted px-1 min-w-0 focus:outline-none focus:border-fg';
 
 export const buttonClass =
-  'border border-fg px-2 cursor-pointer hover:bg-fg hover:text-bg disabled:cursor-default disabled:text-muted disabled:border-muted disabled:hover:bg-transparent';
+  'h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap border border-fg px-2 cursor-pointer hover:bg-fg hover:text-bg disabled:cursor-default disabled:text-muted disabled:border-muted disabled:hover:bg-transparent';
 
 export const dangerButtonClass =
-  'border border-red text-red px-2 cursor-pointer hover:bg-red hover:text-bg disabled:cursor-default disabled:text-muted disabled:border-muted';
+  'h-7 inline-flex items-center justify-center gap-1 whitespace-nowrap border border-red text-red px-2 cursor-pointer hover:bg-red hover:text-bg disabled:cursor-default disabled:text-muted disabled:border-muted';

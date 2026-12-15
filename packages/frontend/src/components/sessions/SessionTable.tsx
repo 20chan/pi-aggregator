@@ -25,8 +25,9 @@ import {
 import { StatusBadge } from '../StatusBadge';
 
 // Stretches the name link over the whole row, so any cell opens the session.
+// basis-0: a long name truncates on the first line instead of wrapping below the arrow.
 const rowLink =
-  'after:absolute after:inset-0 text-left cursor-pointer min-w-0 truncate';
+  'after:absolute after:inset-0 text-left cursor-pointer min-w-0 flex-1 basis-0 truncate';
 
 function OpenFromDisk({ row }: { row: SessionRow }) {
   const navigate = useNavigate();
@@ -60,7 +61,7 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
   const s = row.original;
   return (
     <div
-      className="flex flex-row items-center gap-1.5 min-w-0"
+      className="flex flex-row flex-wrap items-center gap-x-1.5 min-w-0"
       style={{ paddingLeft: `${row.depth * 1.25}rem` }}
     >
       {row.getCanExpand() ? (
@@ -92,8 +93,25 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
           {s.label}
         </Link>
       )}
+      {/* What the narrow table hides goes on a second line under the name. */}
+      <span className="@4xl:hidden basis-full pl-5 flex flex-row items-center gap-1.5 min-w-0 text-xs text-muted">
+        <span className="@xl:hidden shrink-0">
+          <StatusBadge status={s.status} />
+        </span>
+        <span className="truncate">
+          <span className="@xl:hidden">{s.hostName} · </span>
+          {shortPath(s.cwd)}
+          <span className="@xl:hidden"> · {formatAgo(s.lastActiveAt)}</span>
+        </span>
+      </span>
     </div>
   );
+}
+
+// Columns drop out as the table narrows, least needed first; the name column takes what is left.
+interface ColumnMeta {
+  right?: boolean;
+  className?: string;
 }
 
 const time = (iso: string | null) => (iso ? new Date(iso).getTime() : -1);
@@ -113,26 +131,32 @@ const columns: ColumnDef<SessionRow>[] = [
     header: 'Status',
     accessorFn: (r) => STATUS_RANK[r.status],
     cell: ({ row }) => <StatusBadge status={row.original.status} />,
+    meta: { className: 'hidden @xl:table-cell' } satisfies ColumnMeta,
   },
   {
     id: 'label',
     header: 'Session',
     accessorFn: (r) => r.label.toLowerCase(),
     cell: ({ row }) => <NameCell row={row} />,
+    meta: { className: 'w-full max-w-0' } satisfies ColumnMeta,
   },
   {
     id: 'host',
     header: 'Host',
     accessorFn: (r) => r.hostName,
     cell: ({ row }) => row.original.hostName,
+    meta: { className: 'hidden @xl:table-cell' } satisfies ColumnMeta,
   },
   {
     id: 'cwd',
     header: 'Directory',
     accessorFn: (r) => r.cwd,
     cell: ({ row }) => (
-      <span title={row.original.cwd}>{shortPath(row.original.cwd)}</span>
+      <span title={row.original.cwd} className="block max-w-56 truncate">
+        {shortPath(row.original.cwd)}
+      </span>
     ),
+    meta: { className: 'hidden @4xl:table-cell' } satisfies ColumnMeta,
   },
   {
     id: 'createdAt',
@@ -142,6 +166,7 @@ const columns: ColumnDef<SessionRow>[] = [
       row.original.createdAt
         ? formatDateShortTime(row.original.createdAt)
         : '—',
+    meta: { className: 'hidden @6xl:table-cell' } satisfies ColumnMeta,
   },
   {
     id: 'lastActiveAt',
@@ -152,6 +177,7 @@ const columns: ColumnDef<SessionRow>[] = [
         {formatAgo(row.original.lastActiveAt)}
       </span>
     ),
+    meta: { className: 'hidden @xl:table-cell' } satisfies ColumnMeta,
   },
   {
     id: 'duration',
@@ -161,12 +187,16 @@ const columns: ColumnDef<SessionRow>[] = [
       row.original.durationMs === null
         ? '—'
         : formatDuration(row.original.durationMs),
+    meta: { className: 'hidden @5xl:table-cell' } satisfies ColumnMeta,
   },
   {
     id: 'prompts',
     header: 'Traces',
     accessorFn: (r) => r.prompts,
-    meta: { right: true },
+    meta: {
+      right: true,
+      className: 'hidden @2xl:table-cell',
+    } satisfies ColumnMeta,
   },
 ];
 
@@ -201,24 +231,25 @@ export function SessionTable({
   });
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[56rem] text-sm lg:text-base border-collapse">
+    <div className="@container">
+      <table className="w-full text-sm lg:text-base border-collapse">
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id} className="border-b border-fg">
               {group.headers.map((header) => {
-                const right = (
-                  header.column.columnDef.meta as
-                    | { right?: boolean }
-                    | undefined
-                )?.right;
+                const meta = header.column.columnDef.meta as
+                  | ColumnMeta
+                  | undefined;
                 const sorted = header.column.getIsSorted();
                 return (
                   <th
                     key={header.id}
                     className={cn(
-                      'font-normal text-muted py-1 pr-3 whitespace-nowrap',
-                      right ? 'text-right' : 'text-left',
+                      'font-normal text-muted h-9 pr-3 whitespace-nowrap',
+                      meta?.right ? 'text-right' : 'text-left',
+                      // Lines the header up with the names, past the expand arrow.
+                      header.column.id === 'label' && 'pl-5',
+                      meta?.className,
                     )}
                   >
                     <button
@@ -246,18 +277,17 @@ export function SessionTable({
               className="relative border-b border-muted/30 hover:bg-fg/10"
             >
               {row.getVisibleCells().map((cell) => {
-                const right = (
-                  cell.column.columnDef.meta as { right?: boolean } | undefined
-                )?.right;
+                const meta = cell.column.columnDef.meta as
+                  | ColumnMeta
+                  | undefined;
                 return (
                   <td
                     key={cell.id}
                     className={cn(
                       'py-1 pr-3 whitespace-nowrap',
-                      cell.column.id === 'label'
-                        ? 'max-w-[26rem]'
-                        : 'text-muted',
-                      right && 'text-right tabular-nums',
+                      cell.column.id !== 'label' && 'text-muted',
+                      meta?.right && 'text-right tabular-nums',
+                      meta?.className,
                     )}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}

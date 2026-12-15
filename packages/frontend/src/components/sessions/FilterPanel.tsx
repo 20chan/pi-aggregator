@@ -51,7 +51,7 @@ export function FilterPanel({
 
   return (
     <div className="text-sm">
-      <div className="flex flex-row items-center gap-2 px-(--layout-padding) pb-1 border-b border-fg">
+      <div className="h-9 flex flex-row items-center gap-2 px-(--layout-padding) border-b border-fg">
         <span className="font-bold uppercase">filters</span>
         {active.length > 0 && (
           <span className="bg-fg text-bg px-1 text-xs">{active.length}</span>
@@ -336,7 +336,7 @@ export function FilterSheet({
       <div
         role="dialog"
         aria-label="filters"
-        className="fixed inset-x-0 bottom-0 z-90 h-[85svh] flex flex-col bg-bg border-t border-fg pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 z-90 h-[85svh] flex flex-col bg-bg border-t border-fg pb-[env(safe-area-inset-bottom)] sm:right-auto sm:top-(--header-height) sm:h-auto sm:w-80 sm:border-t-0 sm:border-r"
       >
         <div className="flex-1 overflow-y-auto py-(--layout-padding)">
           {children}
@@ -344,7 +344,7 @@ export function FilterSheet({
         <div className="border-t border-muted p-(--layout-padding)">
           <button
             type="button"
-            className={`${buttonClass} w-full py-1`}
+            className={`${buttonClass} w-full h-9`}
             onClick={onClose}
           >
             show {shown} sessions

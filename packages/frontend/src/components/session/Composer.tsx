@@ -171,7 +171,7 @@ export function Composer({ base, state, access }: ComposerProps) {
               : 'message pi…'
         }
         aria-label="prompt"
-        className="w-full bg-transparent border border-muted p-1 resize-none focus:outline-none focus:border-fg"
+        className="w-full bg-transparent border border-muted p-1 resize-none field-sizing-content min-h-[calc(2lh+0.5rem)] max-h-[40dvh] focus:outline-none focus:border-fg"
       />
       <div className="flex flex-row flex-wrap items-center gap-1">
         <input
