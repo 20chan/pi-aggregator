@@ -83,7 +83,7 @@ function RouteComponent() {
             />
             <aside className="hidden xl:block">
               <div className="sticky top-[calc(var(--header-height)+var(--session-bar-height))] max-h-[calc(100dvh-var(--header-height)-var(--session-bar-height))] overflow-y-auto pb-2">
-                <div className="font-bold uppercase text-sm border-b border-muted mb-1">
+                <div className="sticky top-0 z-10 bg-bg font-bold uppercase text-sm px-2 py-1 border-b border-muted mb-1">
                   prompts ({prompts.length})
                 </div>
                 <PromptList prompts={prompts} busy={busy} load={loadPrompt} />

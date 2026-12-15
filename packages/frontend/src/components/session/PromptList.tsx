@@ -90,7 +90,7 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
   const [current, pick] = useCurrentPrompt(prompts, load);
 
   if (prompts.length === 0) {
-    return <div className="text-muted text-sm">No prompts yet.</div>;
+    return <div className="text-muted text-sm px-2 py-1">No prompts yet.</div>;
   }
   return (
     <ol className="text-sm">
@@ -101,7 +101,7 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
             <button
               type="button"
               className={cn(
-                'w-full text-left py-1 cursor-pointer',
+                'w-full text-left px-2 py-1.5 cursor-pointer',
                 p.entryId === current ? 'bg-fg/10' : 'hover:bg-fg/5',
               )}
               onClick={() => {
@@ -153,9 +153,11 @@ export function PromptDrawer(props: PromptListProps) {
       </button>
       {open &&
         createPortal(
-          <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg p-(--layout-padding) overflow-y-auto xl:hidden">
-            <div className="flex flex-row items-center mb-1">
-              <span className="font-bold uppercase flex-1">prompts</span>
+          <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg px-(--layout-padding) pb-(--layout-padding) overflow-y-auto xl:hidden">
+            <div className="sticky top-0 z-10 bg-bg flex flex-row items-center px-2 pt-(--layout-padding) pb-1 mb-1 border-b border-muted">
+              <span className="font-bold uppercase flex-1">
+                prompts ({props.prompts.length})
+              </span>
               <button
                 type="button"
                 aria-label="close prompts"
