@@ -376,6 +376,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-15 · UI · Prompt list: rows flush with the PROMPTS header (no inset/left bar), duration next to #n, full date and time (YYYY-MM-DD HH:mm) on the right.
 - 2026-12-15 · UI · Filter panel keeps a fixed section order (active filters no longer jump to the top).
 - 2026-12-15 · ops · `GET /api/health` (no login, opens the root db) and compose health checks: backend via bash /dev/tcp (no curl in the image), web via wget; web waits for a healthy backend.
 - 2026-12-14 · UI · Left panes (session filters, prompt list) get a visible divider: drag or arrow keys to resize (180–560px, at most half the window), double-click resets, width remembered per pane.

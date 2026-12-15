@@ -3,13 +3,8 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Prompt } from '#/lib/branch';
-import { formatDuration } from '#/lib/utils';
+import { formatDateShortTime, formatDuration } from '#/lib/utils';
 import { entryAnchor, viewTop } from './Transcript';
-
-const clock = (iso: string) => {
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 
 /**
  * The prompt being read: the last one whose start passed just under the header. At the end of the
@@ -106,20 +101,16 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
             <button
               type="button"
               className={cn(
-                'w-full text-left px-1.5 py-1 border-l-2 cursor-pointer hover:bg-fg/10',
-                p.entryId === current
-                  ? 'border-fg bg-fg/10'
-                  : 'border-transparent',
+                'w-full text-left py-1 cursor-pointer',
+                p.entryId === current ? 'bg-fg/10' : 'hover:bg-fg/5',
               )}
               onClick={() => {
                 pick(p.entryId);
                 onPick?.();
               }}
             >
-              <div className="flex flex-row gap-1.5 text-muted">
+              <div className="flex flex-row flex-wrap gap-x-1.5 text-muted">
                 <span>#{p.index}</span>
-                <span>{clock(p.startedAt)}</span>
-                <span className="flex-1" />
                 {running ? (
                   <span className="text-yellow">running…</span>
                 ) : (
@@ -132,6 +123,9 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
                     </span>
                   )
                 )}
+                <span className="ml-auto">
+                  {formatDateShortTime(p.startedAt)}
+                </span>
               </div>
               <div className="line-clamp-2 break-words">
                 {p.text || <span className="text-muted">(empty)</span>}
