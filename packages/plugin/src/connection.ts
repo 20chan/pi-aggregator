@@ -73,21 +73,29 @@ export class Connection {
   }
 
   /**
-   * The token was revoked, or replaced because the machine paired again: `/agg login` in any pi here
-   * saves the config file every pi on the machine reads. Reconnects once the saved token changes.
+   * `/agg login` in any pi here saves the config file every pi on the machine reads: a new token
+   * (paired again) or a new server address. Picked up before each reconnect.
    */
+  private async adoptSavedConfig() {
+    const saved = await loadConfig();
+    const changed =
+      saved !== null &&
+      (saved.url !== this.options.config.url ||
+        saved.token !== this.options.config.token);
+    if (changed) {
+      this.options.config = saved;
+    }
+    return changed;
+  }
+
+  /** Token revoked: wait until the machine is paired again. */
   private waitForNewToken() {
     this.timer = setTimeout(async () => {
-      const saved = await loadConfig();
+      const changed = await this.adoptSavedConfig();
       if (this.stopped) {
         return;
       }
-      if (
-        saved &&
-        saved.url === this.options.config.url &&
-        saved.token !== this.options.config.token
-      ) {
-        this.options.config = saved;
+      if (changed) {
         this.connect();
       } else {
         this.waitForNewToken();
@@ -143,7 +151,12 @@ export class Connection {
       if (!this.stopped) {
         const delay = Math.min(30_000, 1000 * 2 ** this.retry++);
         this.timer = setTimeout(
-          () => this.connect(),
+          async () => {
+            await this.adoptSavedConfig();
+            if (!this.stopped) {
+              this.connect();
+            }
+          },
           delay * (0.5 + Math.random() / 2),
         );
       }
