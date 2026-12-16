@@ -84,8 +84,43 @@ export interface PromptListProps {
   load?: (entryId: string) => Promise<void>;
 }
 
+/** The nearest ancestor that scrolls: the side panel or the drawer, not the page. */
+function scrollParent(el: HTMLElement) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(p).overflowY)) {
+      return p;
+    }
+  }
+  return null;
+}
+
 export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
   const [current, pick] = useCurrentPrompt(prompts, load);
+  const list = useRef<HTMLOListElement>(null);
+  // The session the list was last centered for: a new session centers again.
+  const placedFor = useRef<string | undefined>(undefined);
+
+  // Keeps the current prompt in view as the transcript scrolls: centered when the list first
+  // shows (opening a session lands near the last prompt), then only as far as needed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the current prompt changes
+  useEffect(() => {
+    const item = list.current?.querySelector<HTMLElement>('[aria-current]');
+    const pane = item && scrollParent(item);
+    if (!item || !pane) {
+      return;
+    }
+    const itemBox = item.getBoundingClientRect();
+    const paneBox = pane.getBoundingClientRect();
+    if (placedFor.current !== prompts[0]?.entryId) {
+      placedFor.current = prompts[0]?.entryId;
+      pane.scrollTop +=
+        itemBox.top - paneBox.top - (paneBox.height - itemBox.height) / 2;
+    } else if (itemBox.top < paneBox.top) {
+      pane.scrollTop -= paneBox.top - itemBox.top;
+    } else if (itemBox.bottom > paneBox.bottom) {
+      pane.scrollTop += itemBox.bottom - paneBox.bottom;
+    }
+  }, [current]);
 
   if (prompts.length === 0) {
     return (
@@ -95,13 +130,14 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
     );
   }
   return (
-    <ol className="text-sm">
+    <ol ref={list} className="text-sm">
       {prompts.map((p, i) => {
         const running = busy && i === prompts.length - 1;
         return (
           <li key={p.entryId}>
             <button
               type="button"
+              aria-current={p.entryId === current ? 'true' : undefined}
               className={cn(
                 'w-full text-left px-(--pane-x) py-1.5 cursor-pointer',
                 p.entryId === current

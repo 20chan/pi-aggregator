@@ -379,6 +379,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-16 · UI · Prompt list scrolls to the current prompt: centered (or as far as it goes) when a session opens, then follows the transcript as you read.
 - 2026-12-16 · UI · Transcript paragraphs: my-2.5 (was my-1.5).
 - 2026-12-16 · UI · Session transcript text is text-sm (composer stays base size: iOS zooms into inputs under 16px).
 - 2026-12-16 · M6 · Re-pairing a machine reuses its host (no duplicate host/sessions); revoked hosts disappear with their sessions; plugin and daemon pick up a new token from the saved config. e2e step added. Live data: duplicate `cindy` merged into the original.
