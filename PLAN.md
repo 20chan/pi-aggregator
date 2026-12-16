@@ -377,6 +377,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-16 · UI · Session table: status as a dot and small text (no box) in a narrower column; subagents folded by default; narrow/phone rows show a dot and host · directory · time under the title, aligned with it, with spacing between rows.
 - 2026-12-16 · docs · README previews retaken with the new workspace design (desktop at 1920×1080).
 - 2026-12-16 · UI · Rename moved from the session header to the info tab; context use (pi's estimate, new `LiveState.context` from the plugin) shown there with a bar; home directories shown as `~` everywhere incl. new-session suggestions (daemon expands a bare `~` too); table header 28px; files tab 3 images per row opening an in-app preview; settings pages lose their inner account/admin tabs. Terminal pis need `/reload` and the daemon a restart to report context.
 - 2026-12-16 · UI · One row height (30px) for navigator items and session-table rows (a minimum in the table: two-line rows on narrow widths grow). Previews now at 1920×1080.

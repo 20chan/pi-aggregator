@@ -23,7 +23,7 @@ import {
   homePath,
   shortPath,
 } from '#/lib/utils';
-import { StatusBadge } from '../StatusBadge';
+import { StatusDot } from '../StatusDot';
 
 // Stretches the name link over the whole row, so any cell opens the session.
 // basis-0: a long name truncates on the first line instead of wrapping below the arrow.
@@ -96,8 +96,8 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
       )}
       {/* What the narrow table hides goes on a second line under the name. */}
       <span className="@4xl:hidden basis-full pl-5 flex flex-row items-center gap-1.5 min-w-0 text-xs text-muted">
-        <span className="@xl:hidden shrink-0">
-          <StatusBadge status={s.status} />
+        <span className="@xl:hidden flex">
+          <StatusDot status={s.status} />
         </span>
         <span className="truncate">
           <span className="@xl:hidden">{s.hostName} · </span>
@@ -106,6 +106,21 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
         </span>
       </span>
     </div>
+  );
+}
+
+function StatusCell({ status }: { status: RowStatus }) {
+  return (
+    <span
+      className={cn(
+        'flex items-center gap-1.5 text-xs',
+        status === 'working' && 'text-yellow',
+        status === 'needs input' && 'text-red',
+      )}
+    >
+      <StatusDot status={status} />
+      {status}
+    </span>
   );
 }
 
@@ -136,9 +151,9 @@ const columns: ColumnDef<SessionRow>[] = [
     id: 'status',
     header: 'Status',
     accessorFn: (r) => STATUS_RANK[r.status],
-    cell: ({ row }) => <StatusBadge status={row.original.status} />,
+    cell: ({ row }) => <StatusCell status={row.original.status} />,
     meta: {
-      width: 'w-28',
+      width: 'w-24',
       className: 'hidden @xl:table-cell',
     } satisfies ColumnMeta,
   },
@@ -238,7 +253,7 @@ export function SessionTable({
   sorting,
   onSortingChange,
 }: SessionTableProps) {
-  const [expanded, setExpanded] = useState<ExpandedState>(true);
+  const [expanded, setExpanded] = useState<ExpandedState>({});
   const table = useReactTable({
     data: rows,
     columns,
@@ -309,7 +324,7 @@ export function SessionTable({
                   <td
                     key={cell.id}
                     className={cn(
-                      'pr-3 whitespace-nowrap overflow-hidden text-ellipsis',
+                      'pr-3 whitespace-nowrap overflow-hidden text-ellipsis @max-4xl:py-1',
                       cell.column.id !== 'label' && 'text-muted',
                       meta?.right && 'text-right tabular-nums',
                       meta?.className,
