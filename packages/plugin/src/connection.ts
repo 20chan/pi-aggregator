@@ -6,7 +6,9 @@ import {
   PROTOCOL_VERSION,
   type ServerMessage,
 } from '@pi-aggregator/protocol';
-import type { Config } from './config.ts';
+import { type Config, loadConfig } from './config.ts';
+
+const CONFIG_POLL_MS = 5000;
 
 export type ConnectionStatus =
   'connecting' | 'connected' | 'offline' | 'unauthorized';
@@ -70,6 +72,29 @@ export class Connection {
     this.options.onStatus?.(status);
   }
 
+  /**
+   * The token was revoked, or replaced because the machine paired again: `/agg login` in any pi here
+   * saves the config file every pi on the machine reads. Reconnects once the saved token changes.
+   */
+  private waitForNewToken() {
+    this.timer = setTimeout(async () => {
+      const saved = await loadConfig();
+      if (this.stopped) {
+        return;
+      }
+      if (
+        saved &&
+        saved.url === this.options.config.url &&
+        saved.token !== this.options.config.token
+      ) {
+        this.options.config = saved;
+        this.connect();
+      } else {
+        this.waitForNewToken();
+      }
+    }, CONFIG_POLL_MS);
+  }
+
   private connect() {
     const url = new URL('/ws/host', this.options.config.url);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -111,6 +136,7 @@ export class Connection {
       this.ws = null;
       if (e.code === CLOSE_UNAUTHORIZED || e.code === CLOSE_REVOKED) {
         this.setStatus('unauthorized');
+        this.waitForNewToken();
         return;
       }
       this.setStatus('offline');

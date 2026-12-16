@@ -395,9 +395,8 @@ async function main(argv: string[]) {
           console.log(`[pi-agg] ${config.url}: ${status}`);
           if (status === 'unauthorized') {
             console.error(
-              '[pi-agg] host token rejected (revoked?). Run /agg login again.',
+              '[pi-agg] host token rejected (revoked?). Waiting for /agg login in a pi on this machine.',
             );
-            process.exit(2);
           }
         },
       }),

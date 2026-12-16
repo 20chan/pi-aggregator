@@ -371,6 +371,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D41 | Sessions can be hidden (owner only, per owner db `hidden_session`): left out of the session and on-disk lists until unhidden from the filter panel, or until a pi opens the session again. Deleting a mirror also hides it | The pi file stays on the host, so a deleted mirror used to come straight back as "on disk"; hiding keeps everything and is reversible |
 | D38 | No resume button: the composer always shows (except read access and subagents), and a prompt to an offline session starts pi on it through the host daemon server-side (`Revive`), then delivers. Concurrent prompts share one start. Drive-share users can revive too | A drive user can already make the agent run anything on the host; one path for every client; two pi on one session file diverge |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
+| D17 | One host per machine: pairing again matches `host.machine` (the name it first paired with) and reuses that host with a new token, un-revoking it; revoked hosts and their sessions are hidden, not deleted. pi processes whose token is rejected re-read the saved config every 5s and reconnect when it changes; the daemon waits instead of exiting | Re-pairing created a second host and left the sessions on the revoked one; other pi on the machine stayed disconnected until restarted |
 
 Open: none.
 
@@ -378,6 +379,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-16 · M6 · Re-pairing a machine reuses its host (no duplicate host/sessions); revoked hosts disappear with their sessions; plugin and daemon pick up a new token from the saved config. e2e step added. Live data: duplicate `cindy` merged into the original.
 - 2026-12-16 · docs · Project renamed to pimux (header, titles, PWA manifest, notifications, docs, package names `pimux`, docker images `pimux-web`/`pimux-backend`). Kept for compatibility: `/agg`, `aggregator.json`, `AGG_*`, cookie, C# `Aggregator.*`, `@pi-aggregator/*` scope, compose project (its volume holds the data).
 - 2026-12-16 · M5 · Hide sessions (D41): hide in the table (hover, closed/on-disk rows) and the info tab, unhide under "Hidden sessions" in the filter panel; delete mirror hides too; reappears when pi opens it. e2e step added.
 - 2026-12-16 · UI · Session table: status as a dot and small text (no box) in a narrower column; subagents folded by default; narrow/phone rows show a dot and host · directory · time under the title, aligned with it, with spacing between rows.

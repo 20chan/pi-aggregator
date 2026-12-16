@@ -55,8 +55,8 @@ public class HostController: Controller {
       return BadRequest(new { error = "invalid or expired pairing code" });
     }
 
-    var (host, token) = await Host.Create(userId, hostName);
-    await Audit.Add(userId, host.id, null, "host.pair");
+    var (host, existed, token) = await Host.Pair(userId, hostName);
+    await Audit.Add(userId, host.id, null, existed ? "host.repair" : "host.pair");
     return Ok(new { hostId = host.id, hostName = host.name, token });
   }
 

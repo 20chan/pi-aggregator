@@ -1464,6 +1464,64 @@ try {
     },
   );
 
+  await step(
+    'revoke hides the host; pairing the machine again restores it and its pi reconnect',
+    async () => {
+      type Host = { id: string; name: string; daemon: boolean };
+      const own = async () =>
+        (await web.req<Summary[]>('GET', '/api/sessions'))
+          .filter((s) => s.hostId === hostId())
+          .map((s) => s.id)
+          .sort();
+      const before = await own();
+      assert.ok(before.length > 1);
+
+      await web.req('DELETE', `/api/hosts/${hostId()}`);
+      assert.ok(
+        !(await web.req<Host[]>('GET', '/api/hosts')).some(
+          (h) => h.id === hostId(),
+        ),
+      );
+      assert.deepEqual(await own(), []);
+
+      const { code } = await web.req<{ code: string }>(
+        'POST',
+        '/api/hosts/pairing-codes',
+      );
+      const paired = await web.req<{ hostId: string; token: string }>(
+        'POST',
+        '/api/hosts/pair',
+        { code, hostName: 'e2e' },
+      );
+      assert.equal(paired.hostId, hostId(), 'same host, not a new one');
+      assert.deepEqual(await own(), before, 'sessions back, none duplicated');
+
+      // What /agg login in one pi does: save the new token for every pi on the machine.
+      const { readFile, writeFile } = await import('node:fs/promises');
+      const file = join(dirs?.agentDir as string, 'aggregator.json');
+      const config = JSON.parse(await readFile(file, 'utf8'));
+      await writeFile(file, JSON.stringify({ ...config, token: paired.token }));
+      hostToken = paired.token;
+      await waitFor(
+        'daemon and its pi reconnect with the saved token',
+        async () =>
+          (await web.req<Host[]>('GET', '/api/hosts')).find(
+            (h) => h.id === hostId(),
+          )?.daemon &&
+          (await web.req<Summary[]>('GET', '/api/sessions')).some(
+            (s) => s.id === firstSession() && s.connected,
+          ),
+        30_000,
+      );
+      assert.equal(
+        (await web.req<Host[]>('GET', '/api/hosts')).filter(
+          (h) => h.name === 'e2e',
+        ).length,
+        1,
+      );
+    },
+  );
+
   await step('admins manage members; disabled users lose access', async () => {
     type Member = { id: string; name: string; role: string; self: boolean };
     const members = () => admin.req<Member[]>('GET', '/api/admin/users');

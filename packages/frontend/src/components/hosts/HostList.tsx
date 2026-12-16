@@ -91,7 +91,7 @@ function HostRow({ host }: { host: HostSummary }) {
             onClick={() => {
               if (
                 confirm(
-                  `Revoke "${host.name}"? Its pi processes disconnect now and must /agg login again.`,
+                  `Revoke "${host.name}"? Its pi processes disconnect now, and it disappears with its sessions. Pairing the machine again (/agg login) brings both back.`,
                 )
               ) {
                 revoke.mutate();

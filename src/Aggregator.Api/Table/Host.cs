@@ -21,23 +21,39 @@ public record struct Host(
     reader.ReadTime(5)
   );
 
-  public static async Task<(Host host, string token)> Create(string userId, string name) {
+  // One host per machine: pairing it again (after a revoke, or with a lost config) gives its host a
+  // new token and un-revokes it, so its sessions stay with it instead of being duplicated. The old
+  // token stops working; pi processes still using it re-read the saved config (Connection).
+  public static async Task<(Host host, bool existed, string token)> Pair(string userId, string machine) {
     var token = Crypto.NewToken();
 
     using var conn = Database.Root();
+    using (var update = conn.CreateCommand()) {
+      update.CommandText = $@"UPDATE host SET tokenHash = $tokenHash, revokedAt = NULL
+        WHERE id = (SELECT id FROM host WHERE userId = $userId AND machine = $machine ORDER BY createdAt LIMIT 1)
+        RETURNING {COLUMNS}";
+      update.Parameters.AddWithValue("$userId", userId);
+      update.Parameters.AddWithValue("$machine", machine);
+      update.Parameters.AddWithValue("$tokenHash", Crypto.Hash(token));
+      using var existing = await update.ExecuteReaderAsync();
+      if (existing.Read()) {
+        return (Read(existing), true, token);
+      }
+    }
+
     using var command = conn.CreateCommand();
-    command.CommandText = $@"INSERT INTO host (id, userId, name, tokenHash, createdAt)
-      VALUES ($id, $userId, $name, $tokenHash, $createdAt)
+    command.CommandText = $@"INSERT INTO host (id, userId, name, machine, tokenHash, createdAt)
+      VALUES ($id, $userId, $name, $name, $tokenHash, $createdAt)
       RETURNING {COLUMNS}";
     command.Parameters.AddWithValue("$id", Database.NewId());
     command.Parameters.AddWithValue("$userId", userId);
-    command.Parameters.AddWithValue("$name", name);
+    command.Parameters.AddWithValue("$name", machine);
     command.Parameters.AddWithValue("$tokenHash", Crypto.Hash(token));
     command.Parameters.AddWithValue("$createdAt", Database.Now());
 
     using var reader = await command.ExecuteReaderAsync();
     reader.Read();
-    return (Read(reader), token);
+    return (Read(reader), false, token);
   }
 
   public static async Task<Host?> GetByToken(string token) {
@@ -64,7 +80,7 @@ public record struct Host(
   public static async Task<Host[]> List(string userId) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();
-    command.CommandText = $"SELECT {COLUMNS} FROM host WHERE userId = $userId ORDER BY createdAt";
+    command.CommandText = $"SELECT {COLUMNS} FROM host WHERE userId = $userId AND revokedAt IS NULL ORDER BY createdAt";
     command.Parameters.AddWithValue("$userId", userId);
 
     using var reader = await command.ExecuteReaderAsync();
@@ -75,11 +91,12 @@ public record struct Host(
     return result.ToArray();
   }
 
-  // Own hosts and hosts shared with the user, with the user's access level.
+  // Own hosts and hosts shared with the user, with the user's access level. Revoked ones are gone
+  // from the app (with their sessions) until the machine pairs again.
   public static async Task<(Host host, string level)[]> ListVisible(string userId) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();
-    command.CommandText = $@"SELECT {COLUMNS}, 'owner' FROM host WHERE userId = $userId
+    command.CommandText = $@"SELECT {COLUMNS}, 'owner' FROM host WHERE userId = $userId AND revokedAt IS NULL
       UNION ALL
       SELECT h.id, h.userId, h.name, h.lastSeenAt, h.revokedAt, h.createdAt, a.level
       FROM host h JOIN host_acl a ON a.hostId = h.id
@@ -105,7 +122,7 @@ public record struct Host(
     return await command.ExecuteNonQueryAsync() > 0;
   }
 
-  // The row stays so its mirrored sessions keep a name; only the token dies.
+  // The row stays, hidden, so pairing the machine again brings it back with its sessions.
   public static async Task<bool> Revoke(string userId, string id) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();
