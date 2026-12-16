@@ -111,6 +111,10 @@ public static class HostSocket {
           session = session with { name = adoptName };
         }
         await Session.Upsert(userId, session);
+        // Opened again in pi: a hidden session is back in the lists.
+        if (await HiddenSession.Remove(userId, session.id)) {
+          PublishHost(connection.host.id, "session", session.id);
+        }
         var live = HostHub.Attach(connection, session, readOnly);
         if (message.TryGetProperty("state", out var state)) {
           live.state = state.Deserialize<LiveState>(JsonSerializerOptions.Web)!;

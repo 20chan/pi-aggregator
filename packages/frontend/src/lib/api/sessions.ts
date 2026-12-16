@@ -63,6 +63,20 @@ export const setModel = (
 export const deleteSession = (base: string) =>
   api<void>(base, { method: 'DELETE' });
 
+/** Hides a session (mirrored or only on disk) from the lists, or shows it again. */
+export const setHidden = (base: string, hidden: boolean, title?: string) =>
+  api<void>(`${base}/hidden`, { method: 'PUT', body: { hidden, title } });
+
+export interface HiddenSession {
+  id: string;
+  hostId: string;
+  hostName: string;
+  title: string | null;
+  hiddenAt: string;
+}
+
+export const fetchHidden = () => api<HiddenSession[]>('/api/hosts/hidden');
+
 export async function uploadArtifact(base: string, file: File) {
   const form = new FormData();
   form.append('file', file);

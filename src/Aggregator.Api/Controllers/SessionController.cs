@@ -19,7 +19,11 @@ public class SessionController: Controller {
     foreach (var group in hosts.GroupBy(h => h.host.userId)) {
       var byId = group.ToDictionary(h => h.host.id);
       var prompts = await Session.PromptCounts(group.Key);
+      var hidden = await HiddenSession.Ids(group.Key);
       foreach (var session in await Session.List(group.Key, byId.Keys.ToArray())) {
+        if (hidden.Contains(session.id) || (session.parentSessionId != null && hidden.Contains(session.parentSessionId))) {
+          continue;
+        }
         var (host, level) = byId[session.hostId];
         result.Add(Summary(host, session, level, prompts.GetValueOrDefault(session.id)));
       }
@@ -334,13 +338,15 @@ public class SessionController: Controller {
     return HostHub.DaemonOf(live.connection) ?? throw new HttpError(409, "the host daemon is not connected");
   }
 
-  // Removes the mirror only; the pi session file on the host is untouched.
+  // Removes the mirror only; the pi session file on the host is untouched, so the session is also
+  // hidden: otherwise it would come straight back as "on disk".
   [HttpDelete("hosts/{hostId}/sessions/{sessionId}")]
   public async Task<IActionResult> Delete(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);
     if (HostHub.Get(host.userId, session.id) != null) {
       return Conflict(new { error = "session is connected; close it in pi first" });
     }
+    await HiddenSession.Add(host.userId, host.id, session.id, session.name ?? session.title);
     Artifact.DeleteFiles(host.userId, await Session.Delete(host.userId, session.id));
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "session.delete");
     Sockets.HostSocket.PublishHost(host.id, "session", session.id);

@@ -4,6 +4,7 @@ import {
   compactSession,
   deleteSession,
   fetchModels,
+  setHidden,
   setModel,
   stopSession,
 } from '#/lib/api';
@@ -45,8 +46,21 @@ export function SessionControls({
     },
   });
   const stop = useMutation({ mutationFn: () => stopSession(base) });
+  const hide = useMutation({
+    mutationFn: () =>
+      setHidden(base, true, state?.name ?? state?.title ?? undefined),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      await navigate({ to: '/' });
+    },
+  });
   const error =
-    models.error ?? change.error ?? compact.error ?? remove.error ?? stop.error;
+    models.error ??
+    change.error ??
+    compact.error ??
+    remove.error ??
+    stop.error ??
+    hide.error;
 
   const showActions =
     drivable ||
@@ -133,12 +147,23 @@ export function SessionControls({
             {owner && !state?.connected && (
               <button
                 type="button"
+                className={buttonClass}
+                title="hide from the lists; it comes back when pi opens it again"
+                disabled={hide.isPending}
+                onClick={() => hide.mutate()}
+              >
+                hide
+              </button>
+            )}
+            {owner && !state?.connected && (
+              <button
+                type="button"
                 className={dangerButtonClass}
                 disabled={remove.isPending}
                 onClick={() => {
                   if (
                     confirm(
-                      'Delete this mirrored session (and its subagent children) from the aggregator? The pi session file on the host is kept.',
+                      'Delete this mirrored session (and its subagent children) from the aggregator, and hide it? The pi session file on the host is kept.',
                     )
                   ) {
                     remove.mutate();

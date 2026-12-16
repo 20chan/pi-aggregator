@@ -64,7 +64,42 @@ public class HostController: Controller {
   public async Task<IActionResult> Resumable(string id) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
     var result = await RequireDaemon(host.id).Request(new JsonObject { ["type"] = "listResumable" });
-    return Content(result.GetRawText(), "application/json");
+    var hidden = await HiddenSession.Ids(host.userId);
+    var visible = new JsonArray(result.EnumerateArray()
+      .Where(s => !hidden.Contains(s.GetProperty("id").GetString() ?? ""))
+      .Select(s => JsonNode.Parse(s.GetRawText()))
+      .ToArray());
+    return Content(visible.ToJsonString(), "application/json");
+  }
+
+  // Hidden sessions of the caller's machines, for the unhide list.
+  [HttpGet("hidden")]
+  public async Task<IActionResult> Hidden() {
+    var userId = HttpContext.User.UserId();
+    var own = (await Host.List(userId)).ToDictionary(h => h.id);
+    return Ok((await HiddenSession.List(userId))
+      .Where(h => own.ContainsKey(h.hostId))
+      .Select(h => new { h.id, h.hostId, hostName = own[h.hostId].name, h.title, h.hiddenAt }));
+  }
+
+  public record HiddenRequest(bool hidden, string? title);
+
+  // Hides a session (mirrored or only on disk) from the lists, or shows it again. It also comes back
+  // by itself when a pi opens it again.
+  [HttpPut("{id}/sessions/{sessionId}/hidden")]
+  public async Task<IActionResult> SetHidden(string id, string sessionId, [FromBody] HiddenRequest req) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    if (req.hidden) {
+      if (HostHub.Get(host.userId, sessionId) != null) {
+        return Conflict(new { error = "session is running; close it in pi first" });
+      }
+      await HiddenSession.Add(host.userId, host.id, sessionId, req.title?.Trim() is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : null);
+    } else {
+      await HiddenSession.Remove(host.userId, sessionId);
+    }
+    await Audit.Add(HttpContext.User.UserId(), host.id, sessionId, req.hidden ? "session.hide" : "session.unhide");
+    Sockets.HostSocket.PublishHost(host.id, "session", sessionId);
+    return NoContent();
   }
 
   public record SpawnRequest([Required] string cwd, string? sessionFile, string? sessionId, bool force = false);

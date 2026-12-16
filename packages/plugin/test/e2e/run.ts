@@ -796,6 +796,8 @@ try {
         (s) => s.id === session?.id,
       ),
     );
+    // Deleting also hides it; the daemon steps below need it back on the disk list.
+    await web.req('PUT', `${base()}/hidden`, { hidden: false });
   });
   // Headless sessions through the pi-agg host daemon (M5).
   const hostId = () => session?.hostId as string;
@@ -1228,6 +1230,41 @@ try {
       } finally {
         terminal.stop();
       }
+    },
+  );
+  await step(
+    'deleting a mirror hides the session; hidden sessions leave the disk list until unhidden',
+    async () => {
+      const onDisk = async () =>
+        (
+          await web.req<{ id: string }[]>(
+            'GET',
+            `/api/hosts/${hostId()}/resumable`,
+          )
+        ).some((s) => s.id === managed);
+      await waitFor(
+        'managed session closed',
+        async () => !(await get()).connected,
+      );
+      await web.req('DELETE', managedBase());
+      assert.ok(
+        !(await onDisk()),
+        'deleted mirror must not come back as on disk',
+      );
+      const hidden = await web.req<{ id: string }[]>(
+        'GET',
+        '/api/hosts/hidden',
+      );
+      assert.ok(hidden.some((h) => h.id === managed));
+
+      await web.req('PUT', `${managedBase()}/hidden`, { hidden: false });
+      assert.ok(await onDisk(), 'unhidden: on disk again');
+      await web.req('PUT', `${managedBase()}/hidden`, {
+        hidden: true,
+        title: 'on disk only',
+      });
+      assert.ok(!(await onDisk()));
+      await web.req('PUT', `${managedBase()}/hidden`, { hidden: false });
     },
   );
   // Team sharing (M6). The resumed first session is still live.

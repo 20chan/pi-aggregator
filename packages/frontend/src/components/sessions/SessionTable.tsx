@@ -24,6 +24,7 @@ import {
   shortPath,
 } from '#/lib/utils';
 import { StatusDot } from '../StatusDot';
+import { HideButton } from './HideButton';
 
 // Stretches the name link over the whole row, so any cell opens the session.
 // basis-0: a long name truncates on the first line instead of wrapping below the arrow.
@@ -240,6 +241,17 @@ const columns: ColumnDef<SessionRow>[] = [
       className: 'hidden @2xl:table-cell',
     } satisfies ColumnMeta,
   },
+  {
+    id: 'actions',
+    header: '',
+    enableSorting: false,
+    cell: ({ row }) => <HideButton row={row.original} />,
+    meta: {
+      right: true,
+      width: 'w-12',
+      className: 'hidden @xl:table-cell',
+    } satisfies ColumnMeta,
+  },
 ];
 
 export interface SessionTableProps {
@@ -315,7 +327,10 @@ export function SessionTable({
         </thead>
         <tbody>
           {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className={cn(ROW, 'relative hover:bg-fg/6')}>
+            <tr
+              key={row.id}
+              className={cn(ROW, 'group relative hover:bg-fg/6')}
+            >
               {row.getVisibleCells().map((cell) => {
                 const meta = cell.column.columnDef.meta as
                   | ColumnMeta

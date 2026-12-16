@@ -9,7 +9,12 @@ import {
   resumableQueryOptions,
   sessionsQueryOptions,
 } from '#/components/queries';
-import { FilterPanel, FilterSheet, SessionTable } from '#/components/sessions';
+import {
+  FilterPanel,
+  FilterSheet,
+  HiddenSessions,
+  SessionTable,
+} from '#/components/sessions';
 import { SessionNav } from '#/components/shell/SessionNav';
 import { inputClass } from '#/components/ui';
 import {
@@ -222,12 +227,14 @@ function RouteComponent() {
         <aside className="max-xl:hidden">
           <div className="sticky top-(--header-height) h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
             {panel()}
+            <HiddenSessions />
           </div>
         </aside>
       </div>
       {sheet && !wide && (
         <FilterSheet shown={count(filtered)} onClose={() => setSheet(false)}>
           {panel(() => setSheet(false))}
+          <HiddenSessions />
         </FilterSheet>
       )}
     </>
