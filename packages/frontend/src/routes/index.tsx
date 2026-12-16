@@ -13,10 +13,9 @@ import {
   FilterBar,
   FilterPanel,
   FilterSheet,
-  NewSessionButton,
   SessionTable,
-  useHostEvents,
 } from '#/components/sessions';
+import { SessionNav } from '#/components/shell/SessionNav';
 import {
   FILTER_COLUMNS,
   type Filter,
@@ -33,6 +32,8 @@ interface SessionsSearch {
   f?: Filter[];
   /** `<column>.<asc|desc>` */
   sort?: string;
+  /** Phones show the grouped list unless the full table is asked for. */
+  table?: boolean;
 }
 
 const isFilter = (f: unknown): f is Filter => {
@@ -64,6 +65,7 @@ export const Route = createFileRoute('/')({
       typeof search.sort === 'string' && /^\w+\.(asc|desc)$/.test(search.sort)
         ? search.sort
         : undefined,
+    table: search.table === true || search.table === 'true' ? true : undefined,
   }),
   component: RouteComponent,
   loader: async ({ context }) => {
@@ -103,7 +105,6 @@ function RouteComponent() {
 
   const { data: sessions } = useSuspenseQuery(sessionsQueryOptions);
   const { data: hosts } = useSuspenseQuery(hostsQueryOptions);
-  useHostEvents();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
 
@@ -159,76 +160,85 @@ function RouteComponent() {
     />
   );
   return (
-    // At xl the filter panel runs to the bottom of the screen.
-    <Page className="xl:flex xl:flex-col xl:pb-0">
-      <FilterBar
-        query={query}
-        filtersOpen={wide ? rail : sheet}
-        onToggleFilters={toggleFilters}
-        onChange={(q) =>
-          setSearch({
-            q: q.q || undefined,
-            range: q.range === 'all' ? undefined : q.range,
-          })
-        }
+    <>
+      {!search.table && (
+        <div className="lg:hidden [--pane-x:var(--layout-padding)]">
+          <SessionNav />
+          <Link
+            to="/"
+            search={(prev) => ({ ...prev, table: true })}
+            className="block px-(--pane-x) py-2 text-sm text-muted underline"
+          >
+            all sessions (table)
+          </Link>
+        </div>
+      )}
+      {/* At xl the filter panel runs to the bottom of the screen. */}
+      <Page
+        className={`xl:flex xl:flex-col xl:pb-0 ${search.table ? '' : 'max-lg:hidden'}`}
       >
-        <NewSessionButton
-          hosts={hosts}
-          recentCwds={[
-            ...new Set(
-              [...rows]
-                .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
-                .map((r) => r.cwd),
-            ),
-          ].slice(0, 30)}
+        <div className="h-8 flex items-center gap-2">
+          <span className="font-bold">all sessions</span>
+          <span className="text-xs text-muted">{count(rows)}</span>
+        </div>
+        <FilterBar
+          query={query}
+          filtersOpen={wide ? rail : sheet}
+          onToggleFilters={toggleFilters}
+          onChange={(q) =>
+            setSearch({
+              q: q.q || undefined,
+              range: q.range === 'all' ? undefined : q.range,
+            })
+          }
         />
-      </FilterBar>
-      <div
-        style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
-        className={
-          rail
-            ? 'xl:flex-1 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)]'
-            : ''
-        }
-      >
-        {rail && (
-          <aside className="max-xl:hidden -ml-(--layout-padding)">
-            <div className="sticky top-(--header-height) max-h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
-              {panel(toggleFilters)}
+        <div
+          style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
+          className={
+            rail
+              ? 'xl:flex-1 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)]'
+              : ''
+          }
+        >
+          {rail && (
+            <aside className="max-xl:hidden -ml-(--layout-padding)">
+              <div className="sticky top-(--header-height) max-h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
+                {panel(toggleFilters)}
+              </div>
+            </aside>
+          )}
+          {rail && (
+            <PaneDivider
+              label="resize filters"
+              width={paneWidth}
+              onResize={setPaneWidth}
+              onReset={resetPaneWidth}
+              className="max-xl:hidden"
+            />
+          )}
+          <div className="min-w-0 xl:pb-(--layout-padding)">
+            <SessionTable
+              rows={filtered}
+              sorting={sorting}
+              onSortingChange={(s) =>
+                setSearch({
+                  sort: s[0]
+                    ? `${s[0].id}.${s[0].desc ? 'desc' : 'asc'}`
+                    : undefined,
+                })
+              }
+            />
+            <div className="text-sm text-muted mt-1">
+              {count(filtered)} of {count(rows)} sessions
             </div>
-          </aside>
-        )}
-        {rail && (
-          <PaneDivider
-            label="resize filters"
-            width={paneWidth}
-            onResize={setPaneWidth}
-            onReset={resetPaneWidth}
-            className="max-xl:hidden"
-          />
-        )}
-        <div className="min-w-0 xl:pb-(--layout-padding)">
-          <SessionTable
-            rows={filtered}
-            sorting={sorting}
-            onSortingChange={(s) =>
-              setSearch({
-                sort: s[0]
-                  ? `${s[0].id}.${s[0].desc ? 'desc' : 'asc'}`
-                  : undefined,
-              })
-            }
-          />
-          <div className="text-sm text-muted mt-1">
-            {count(filtered)} of {count(rows)} sessions
           </div>
         </div>
-      </div>
-      {sheet && !wide && (
-        <FilterSheet shown={count(filtered)} onClose={() => setSheet(false)}>
-          {panel(() => setSheet(false))}
-        </FilterSheet>
-      )}
-    </Page>
+        {sheet && !wide && (
+          <FilterSheet shown={count(filtered)} onClose={() => setSheet(false)}>
+            {panel(() => setSheet(false))}
+          </FilterSheet>
+        )}
+      </Page>
+    </>
   );
 }

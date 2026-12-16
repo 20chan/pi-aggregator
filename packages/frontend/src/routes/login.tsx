@@ -33,7 +33,7 @@ function RouteComponent() {
   });
 
   return (
-    <Page className="max-w-sm">
+    <Page className="sm:max-w-sm sm:mx-auto sm:mt-[12vh]">
       <Box>
         <Box.Header title="log in" uppercase />
         {config.data?.password && (

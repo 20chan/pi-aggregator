@@ -6,17 +6,25 @@ const MAX_WIDTH = 640;
 export interface PopoverProps {
   label: React.ReactNode;
   buttonClassName?: string;
+  /** Opens upward, for a button at the bottom of the screen. */
+  above?: boolean;
   children: (close: () => void) => React.ReactNode;
 }
 
 /** A button with a panel below it, kept inside the viewport; closes on outside click and Escape. */
-export function Popover({ label, buttonClassName, children }: PopoverProps) {
+export function Popover({
+  label,
+  buttonClassName,
+  above = false,
+  children,
+}: PopoverProps) {
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState({
-    top: 0,
-    left: 0,
-    width: MAX_WIDTH,
-  });
+  const [position, setPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+  }>({ top: 0, left: 0, width: MAX_WIDTH });
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -34,7 +42,11 @@ export function Popover({ label, buttonClassName, children }: PopoverProps) {
         Math.max(rect.left, MARGIN),
         window.innerWidth - width - MARGIN,
       );
-      setPosition({ top: rect.bottom + 4, left, width });
+      setPosition(
+        above
+          ? { bottom: window.innerHeight - rect.top + 4, left, width }
+          : { top: rect.bottom + 4, left, width },
+      );
     };
     place();
     window.addEventListener('resize', place);
@@ -43,7 +55,7 @@ export function Popover({ label, buttonClassName, children }: PopoverProps) {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open]);
+  }, [open, above]);
 
   useEffect(() => {
     if (!open) {

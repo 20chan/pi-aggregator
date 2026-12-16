@@ -66,6 +66,10 @@ export function Transcript({
     return map;
   }, [branch]);
 
+  const promptOf = useMemo(
+    () => new Map(prompts.map((p) => [p.entryId, p])),
+    [prompts],
+  );
   const root = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const sticky = useRef(true);
@@ -155,6 +159,7 @@ export function Transcript({
           >
             <EntryView
               entry={row.entry}
+              prompt={promptOf.get(row.entry.id)}
               results={results}
               tools={stream.tools}
             />

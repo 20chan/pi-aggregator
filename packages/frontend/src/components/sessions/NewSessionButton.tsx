@@ -10,9 +10,15 @@ import { buttonClass, inputClass } from '../ui';
 export function NewSessionButton({
   hosts,
   recentCwds,
+  label = '+ new session',
+  buttonClassName = `${buttonClass} font-bold`,
+  above,
 }: {
   hosts: HostSummary[];
   recentCwds: string[];
+  label?: string;
+  buttonClassName?: string;
+  above?: boolean;
 }) {
   const daemons = hosts.filter((h) => h.daemon && h.access === 'owner');
   const [hostId, setHostId] = useState(daemons[0]?.id ?? '');
@@ -34,7 +40,7 @@ export function NewSessionButton({
     return null;
   }
   return (
-    <Popover buttonClassName={`${buttonClass} font-bold`} label="+ new session">
+    <Popover buttonClassName={buttonClassName} label={label} above={above}>
       {() => (
         <form
           className="space-y-2"

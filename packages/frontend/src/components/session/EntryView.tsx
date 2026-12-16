@@ -1,5 +1,7 @@
 import { cn } from '@pi-aggregator/design';
+import type { Prompt } from '#/lib/branch';
 import type { PiEntry, PiMessage, ToolProgress } from '#/lib/dtos';
+import { formatDuration, formatTime } from '#/lib/utils';
 import { ContentBlocks } from './ContentBlocks';
 import { ForkButton } from './ForkButton';
 import { Markdown } from './Markdown';
@@ -26,19 +28,32 @@ export function MessageView({
   results,
   tools,
   entryId,
+  prompt,
 }: {
   message: PiMessage;
   /** Set for persisted messages; enables "edit" on user prompts. */
   entryId?: string;
+  /** The prompt this user message starts: its number, time and run length go above it. */
+  prompt?: Prompt;
   results: Map<string, PiMessage>;
   tools: Map<string, ToolProgress>;
 }) {
   switch (message.role) {
     case 'user':
       return (
-        <div className="my-2 p-2 bg-fg/10 border-l-2 border-fg">
-          {entryId && <ForkButton entryId={entryId} />}
-          <ContentBlocks content={message.content} />
+        <div className="mt-4 mb-2">
+          {prompt && (
+            <div className="text-xs text-muted mb-0.5">
+              <span className="text-fg font-bold">#{prompt.index}</span> ·{' '}
+              {formatTime(prompt.startedAt)}
+              {prompt.endedAt &&
+                ` · ${formatDuration(new Date(prompt.endedAt).getTime() - new Date(prompt.startedAt).getTime())}`}
+            </div>
+          )}
+          <div className="p-2 bg-fg/10 border-l-2 border-muted">
+            {entryId && <ForkButton entryId={entryId} />}
+            <ContentBlocks content={message.content} />
+          </div>
         </div>
       );
     case 'assistant':
@@ -91,8 +106,10 @@ export function EntryView({
   entry,
   results,
   tools,
+  prompt,
 }: {
   entry: PiEntry;
+  prompt?: Prompt;
   results: Map<string, PiMessage>;
   tools: Map<string, ToolProgress>;
 }) {
@@ -102,6 +119,7 @@ export function EntryView({
         <MessageView
           message={entry.message}
           entryId={entry.id}
+          prompt={prompt}
           results={results}
           tools={tools}
         />

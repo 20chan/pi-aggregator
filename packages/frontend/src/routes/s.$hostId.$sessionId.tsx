@@ -1,18 +1,16 @@
-import { Page } from '@pi-aggregator/design/layouts';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PaneDivider, usePaneWidth } from '#/components/PaneDivider';
 import { sessionQueryOptions } from '#/components/queries';
 import {
   AccessContext,
-  ArtifactsDrawer,
   Composer,
   ForkContext,
-  PromptDrawer,
-  PromptList,
-  SessionBar,
+  InspectorDrawer,
   SessionBaseContext,
+  SessionHeader,
+  SessionInspector,
   Transcript,
   UiDialog,
   useActiveBranch,
@@ -39,10 +37,11 @@ function RouteComponent() {
   const stream = useSessionStream(hostId, sessionId);
   const base = sessionPath(hostId, sessionId);
   const canDrive = summary.access !== 'read';
-  const [paneWidth, setPaneWidth, resetPaneWidth] = usePaneWidth(
-    'prompts',
-    256,
+  const [inspectorWidth, setInspectorWidth, resetInspectorWidth] = usePaneWidth(
+    'inspector',
+    340,
   );
+  const [drawer, setDrawer] = useState(false);
   const forkable = canDrive && stream.state?.daemon && stream.state.connected;
   const branch = useActiveBranch(stream);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the stream mutates; version marks changes
@@ -65,39 +64,37 @@ function RouteComponent() {
     };
   }, [busy, label]);
 
+  const inspector = {
+    summary,
+    state: stream.state,
+    base,
+    access: summary.access,
+    prompts,
+    busy,
+    load: loadPrompt,
+  };
+
   return (
     <SessionBaseContext value={base}>
       <AccessContext value={summary.access}>
         <ForkContext value={forkable ? hostId : null}>
-          <Page
-            style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
-            className="pb-0 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)] xl:content-start"
+          <div
+            style={
+              {
+                '--inspector-width': `${inspectorWidth}px`,
+              } as React.CSSProperties
+            }
+            className="xl:grid xl:grid-cols-[minmax(0,1fr)_auto_var(--inspector-width)]"
           >
-            <SessionBar
-              summary={summary}
-              state={stream.state}
-              open={stream.open}
-              base={base}
-              access={summary.access}
-              // Its line runs edge to edge, like the prompt panel below it.
-              className="xl:col-span-3 xl:-mx-(--layout-padding) xl:px-(--layout-padding)"
-            />
-            <aside className="hidden xl:block -ml-(--layout-padding)">
-              <div className="sticky top-[calc(var(--header-height)+var(--session-bar-height))] h-[calc(100dvh-var(--header-height)-var(--session-bar-height))] overflow-y-auto pb-2">
-                <div className="sticky top-0 z-10 bg-bg font-bold uppercase text-sm px-(--layout-padding) py-0.5 border-b border-muted mb-1">
-                  prompts ({prompts.length})
-                </div>
-                <PromptList prompts={prompts} busy={busy} load={loadPrompt} />
-              </div>
-            </aside>
-            <PaneDivider
-              label="resize prompt list"
-              width={paneWidth}
-              onResize={setPaneWidth}
-              onReset={resetPaneWidth}
-              className="max-xl:hidden"
-            />
-            <div className="flex flex-col min-h-[calc(100dvh-var(--header-height)-var(--layout-padding))] min-w-0">
+            <div className="flex flex-col min-h-[calc(100dvh-var(--header-height))] min-w-0 px-(--pane-x)">
+              <SessionHeader
+                summary={summary}
+                state={stream.state}
+                open={stream.open}
+                base={base}
+                access={summary.access}
+                onInspect={() => setDrawer(true)}
+              />
               <div className="flex-1">
                 <Transcript stream={stream} branch={branch} prompts={prompts} />
               </div>
@@ -105,24 +102,7 @@ function RouteComponent() {
                 data-composer
                 className="sticky bottom-0 bg-bg pb-[env(safe-area-inset-bottom)] z-10"
               >
-                <div className="flex flex-row items-center gap-3 border-t border-muted/50 pt-0.5">
-                  <WorkingBar busy={busy} since={prompts.at(-1)?.startedAt} />
-                  <span className="xl:hidden text-sm">
-                    <PromptDrawer
-                      prompts={prompts}
-                      busy={busy}
-                      load={loadPrompt}
-                    />
-                  </span>
-                  <span className="text-sm">
-                    <ArtifactsDrawer
-                      canFetch={
-                        summary.access === 'owner' &&
-                        Boolean(stream.state?.connected)
-                      }
-                    />
-                  </span>
-                </div>
+                <WorkingBar busy={busy} since={prompts.at(-1)?.startedAt} />
                 {canDrive && stream.state?.uiRequest && (
                   <UiDialog
                     key={stream.state.uiRequest.id}
@@ -137,7 +117,23 @@ function RouteComponent() {
                 />
               </div>
             </div>
-          </Page>
+            <PaneDivider
+              label="resize details"
+              width={inspectorWidth}
+              onResize={setInspectorWidth}
+              onReset={resetInspectorWidth}
+              invert
+              className="max-xl:hidden"
+            />
+            <aside className="max-xl:hidden">
+              <div className="sticky top-(--header-height) h-[calc(100dvh-var(--header-height))]">
+                <SessionInspector {...inspector} />
+              </div>
+            </aside>
+          </div>
+          {drawer && (
+            <InspectorDrawer {...inspector} onClose={() => setDrawer(false)} />
+          )}
         </ForkContext>
       </AccessContext>
     </SessionBaseContext>

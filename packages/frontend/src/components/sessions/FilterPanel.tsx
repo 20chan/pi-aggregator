@@ -51,7 +51,7 @@ export function FilterPanel({
 
   return (
     <div className="text-sm">
-      <div className="flex flex-row items-center gap-2 px-(--layout-padding) pb-1 border-b border-fg">
+      <div className="flex flex-row items-center gap-2 px-(--layout-padding) pb-1">
         <span className="font-bold uppercase">filters</span>
         {active.length > 0 && (
           <span className="bg-fg text-bg px-1 text-xs">{active.length}</span>
@@ -130,7 +130,7 @@ function Facet({
   const summary = facetSummary(filters, column);
   const label = FILTER_COLUMNS[column].label;
   return (
-    <section className="border-b border-muted/30">
+    <section>
       <div className="group relative">
         <button
           type="button"

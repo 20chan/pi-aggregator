@@ -1,7 +1,5 @@
 import { cn } from '@pi-aggregator/design';
-import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { Prompt } from '#/lib/branch';
 import { formatDateShortTime, formatDuration } from '#/lib/utils';
 import { entryAnchor, viewTop } from './Transcript';
@@ -91,7 +89,7 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
 
   if (prompts.length === 0) {
     return (
-      <div className="text-muted text-sm px-(--layout-padding)">
+      <div className="text-muted text-sm px-(--pane-x) py-2">
         No prompts yet.
       </div>
     );
@@ -105,35 +103,38 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
             <button
               type="button"
               className={cn(
-                'w-full text-left px-(--layout-padding) py-1 cursor-pointer',
+                'w-full text-left px-(--pane-x) py-1.5 cursor-pointer',
                 p.entryId === current
-                  ? 'bg-fg/10 shadow-[inset_2px_0_0_var(--color-fg)]'
-                  : 'hover:bg-fg/5',
+                  ? 'bg-fg/6 shadow-[inset_2px_0_0_var(--color-muted)]'
+                  : 'hover:bg-fg/4',
               )}
               onClick={() => {
                 pick(p.entryId);
                 onPick?.();
               }}
             >
-              <div className="flex flex-row flex-wrap gap-x-1.5 text-muted">
-                <span>#{p.index}</span>
-                {running ? (
-                  <span className="text-yellow">running…</span>
-                ) : (
-                  p.endedAt && (
-                    <span>
-                      {formatDuration(
-                        new Date(p.endedAt).getTime() -
-                          new Date(p.startedAt).getTime(),
-                      )}
-                    </span>
-                  )
-                )}
+              <div className="flex flex-row gap-x-1.5 text-xs text-muted">
+                <span>
+                  #{p.index} · {formatDateShortTime(p.startedAt)}
+                </span>
                 <span className="ml-auto">
-                  {formatDateShortTime(p.startedAt)}
+                  {running ? (
+                    <span className="text-yellow">running…</span>
+                  ) : (
+                    p.endedAt &&
+                    formatDuration(
+                      new Date(p.endedAt).getTime() -
+                        new Date(p.startedAt).getTime(),
+                    )
+                  )}
                 </span>
               </div>
-              <div className="line-clamp-2 break-words">
+              <div
+                className={cn(
+                  'line-clamp-2 break-words',
+                  p.entryId !== current && 'text-fg/80',
+                )}
+              >
                 {p.text || <span className="text-muted">(empty)</span>}
               </div>
             </button>
@@ -145,38 +146,3 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
 }
 
 /** Below xl, where there's no room for the side panel. */
-export function PromptDrawer(props: PromptListProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        className="text-muted underline cursor-pointer"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        prompts ({props.prompts.length})
-      </button>
-      {open &&
-        createPortal(
-          <div className="fixed inset-x-0 bottom-0 top-(--header-height) z-90 bg-bg pb-(--layout-padding) overflow-y-auto xl:hidden">
-            <div className="sticky top-0 z-10 bg-bg flex flex-row items-center px-(--layout-padding) pt-(--layout-padding) pb-0.5 mb-1 border-b border-muted">
-              <span className="font-bold uppercase flex-1">
-                prompts ({props.prompts.length})
-              </span>
-              <button
-                type="button"
-                aria-label="close prompts"
-                className="cursor-pointer"
-                onClick={() => setOpen(false)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <PromptList {...props} onPick={() => setOpen(false)} />
-          </div>,
-          document.body,
-        )}
-    </>
-  );
-}

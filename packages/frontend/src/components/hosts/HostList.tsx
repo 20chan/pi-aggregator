@@ -28,7 +28,7 @@ function HostRow({ host }: { host: HostSummary }) {
   const revoked = host.revokedAt !== null;
 
   return (
-    <li className="py-1 border-b border-muted/30 flex flex-row flex-wrap items-center gap-2">
+    <li className="py-1 flex flex-row flex-wrap items-center gap-2">
       <span className={host.online ? 'text-green' : 'text-muted'}>●</span>
       {name === null ? (
         <span className={revoked ? 'line-through text-muted' : 'font-bold'}>

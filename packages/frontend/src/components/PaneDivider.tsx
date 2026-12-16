@@ -29,9 +29,12 @@ export function PaneDivider({
   width,
   onResize,
   onReset,
+  invert = false,
   className = '',
 }: {
   label: string;
+  /** The pane is to the right of the divider: dragging right makes it narrower. */
+  invert?: boolean;
   width: number;
   onResize: (px: number) => void;
   onReset: () => void;
@@ -62,7 +65,7 @@ export function PaneDivider({
         // The cursor stays a resize arrow even where the pointer outruns the divider.
         document.body.style.cursor = 'col-resize';
         const move = (m: PointerEvent) =>
-          onResize(startWidth + m.clientX - startX);
+          onResize(startWidth + (m.clientX - startX) * (invert ? -1 : 1));
         const up = () => {
           target.removeEventListener('pointermove', move);
           target.removeEventListener('pointerup', up);
@@ -76,7 +79,7 @@ export function PaneDivider({
       }}
       onDoubleClick={onReset}
       onKeyDown={(e) => {
-        const step = e.shiftKey ? 64 : 16;
+        const step = (e.shiftKey ? 64 : 16) * (invert ? -1 : 1);
         if (e.key === 'ArrowLeft') {
           onResize(width - step);
         } else if (e.key === 'ArrowRight') {
@@ -88,7 +91,7 @@ export function PaneDivider({
       }}
     >
       <div
-        className={`absolute inset-y-0 left-0 ${
+        className={`absolute inset-y-0 ${invert ? 'right-0' : 'left-0'} ${
           dragging
             ? 'w-0.5 bg-fg'
             : 'w-px bg-muted group-hover:w-0.5 group-hover:bg-fg group-focus-visible:w-0.5 group-focus-visible:bg-fg'

@@ -12,8 +12,23 @@ body,
 html {
   /* The session view keeps the reading position itself when older messages load above. */
   overflow-anchor: none;
-  /* The session view's sticky bar under the site header. */
+}
+
+/* The app shell's top bar, and the session's sticky header under it (two lines from lg). */
+:root {
+  --header-height: 2.5rem;
   --session-bar-height: 2.5rem;
+}
+@media (width >= 64rem) {
+  :root {
+    --session-bar-height: 3.25rem;
+  }
+}
+/* Phones: a session page has its own header in place of the top bar. */
+@media (width < 64rem) {
+  html[data-session] {
+    --header-height: 0px;
+  }
 }
 
 body {

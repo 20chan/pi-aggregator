@@ -11,6 +11,15 @@ export function formatDateShortTime(dateString: string): string {
 }
 
 /** "3m ago", "2h ago", then the short date. */
+/** "15:48" today, "2026-12-14 15:48" before. */
+export function formatTime(dateString: string, now = new Date()): string {
+  const full = formatDateShortTime(dateString);
+  return full.slice(0, 10) ===
+    formatDateShortTime(now.toISOString()).slice(0, 10)
+    ? full.slice(11)
+    : full;
+}
+
 export function formatAgo(dateString: string, now = Date.now()): string {
   const seconds = Math.max(0, (now - new Date(dateString).getTime()) / 1000);
   if (seconds < 60) {
@@ -23,6 +32,21 @@ export function formatAgo(dateString: string, now = Date.now()): string {
     return `${Math.floor(seconds / 3600)}h ago`;
   }
   return formatDateShortTime(dateString);
+}
+
+/** "now", "12m", "3h", "2d": an age that fits a narrow list. */
+export function shortAgo(dateString: string, now = Date.now()): string {
+  const seconds = Math.max(0, (now - new Date(dateString).getTime()) / 1000);
+  if (seconds < 60) {
+    return 'now';
+  }
+  if (seconds < 3600) {
+    return `${Math.floor(seconds / 60)}m`;
+  }
+  if (seconds < 86400) {
+    return `${Math.floor(seconds / 3600)}h`;
+  }
+  return `${Math.floor(seconds / 86400)}d`;
 }
 
 /** "45s", "12m", "3h 5m", "2d 4h" */

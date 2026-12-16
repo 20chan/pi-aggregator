@@ -12,7 +12,6 @@ export interface FilterBarProps {
   onChange: (query: SessionQuery) => void;
   filtersOpen: boolean;
   onToggleFilters: () => void;
-  children?: React.ReactNode;
 }
 
 export function FilterBar({
@@ -20,7 +19,6 @@ export function FilterBar({
   onChange,
   filtersOpen,
   onToggleFilters,
-  children,
 }: FilterBarProps) {
   const active = new Set(query.filters.filter(isActive).map((f) => f.column))
     .size;
@@ -43,7 +41,8 @@ export function FilterBar({
         )}
       </button>
       <input
-        className={`${inputClass} flex-1 min-w-40`}
+        // The top bar's search does this from lg.
+        className={`${inputClass} flex-1 min-w-40 lg:hidden`}
         type="search"
         placeholder="search title, directory, host, id"
         value={query.q}
@@ -62,7 +61,6 @@ export function FilterBar({
           </option>
         ))}
       </select>
-      {children}
     </div>
   );
 }

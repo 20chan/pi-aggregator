@@ -46,7 +46,7 @@ function MemberRow({ user }: { user: AdminUser }) {
   const error = role.error ?? disable.error ?? reset.error;
 
   return (
-    <li className="py-1.5 border-b border-muted/30 flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
+    <li className="py-1.5 flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
       <span className={user.disabled ? 'line-through text-muted' : 'font-bold'}>
         {user.name}
       </span>

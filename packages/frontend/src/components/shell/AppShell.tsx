@@ -1,0 +1,324 @@
+import { cn } from '@pi-aggregator/design';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
+import { Bot } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import type { Me } from '#/lib/dtos';
+import { PaneDivider, usePaneWidth } from '../PaneDivider';
+import { hostsQueryOptions, sessionsQueryOptions } from '../queries';
+import { NewSessionButton, useHostEvents } from '../sessions';
+import { SessionNav } from './SessionNav';
+
+type Section = 'sessions' | 'machines' | 'settings';
+const SECTIONS: { id: Section; to: string; glyph: string }[] = [
+  { id: 'sessions', to: '/', glyph: '≡' },
+  { id: 'machines', to: '/hosts', glyph: '▣' },
+  { id: 'settings', to: '/settings', glyph: '⚙' },
+];
+
+const sectionOf = (path: string): Section =>
+  path.startsWith('/hosts')
+    ? 'machines'
+    : path.startsWith('/settings')
+      ? 'settings'
+      : 'sessions';
+
+function Brand() {
+  return (
+    <Link to="/" className="flex items-center gap-1.5 min-w-0 font-bold">
+      <Bot className="size-5 shrink-0" />
+      <span className="text-lg leading-none truncate">pi aggregator</span>
+    </Link>
+  );
+}
+
+/** Center search: filters the all-sessions table; ⌘K / Ctrl+K focuses it from anywhere. */
+function Search() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const input = useRef<HTMLInputElement>(null);
+  const q =
+    location.pathname === '/'
+      ? ((location.search as { q?: string }).q ?? '')
+      : '';
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <label className="w-[min(35rem,40vw)] h-7 flex items-center gap-2 border border-muted/60 px-2 text-sm focus-within:border-fg">
+      <input
+        ref={input}
+        type="search"
+        className="flex-1 min-w-0 bg-transparent focus:outline-none"
+        placeholder="search sessions, directories, machines…"
+        aria-label="search sessions"
+        value={q}
+        onChange={(e) =>
+          navigate({
+            to: '/',
+            search: (prev) => ({ ...prev, q: e.target.value || undefined }),
+            replace: true,
+          })
+        }
+      />
+      <kbd className="border border-muted/60 px-1 text-xs text-muted font-[inherit]">
+        ⌘K
+      </kbd>
+    </label>
+  );
+}
+
+function SideTabs({ section }: { section: Section }) {
+  return (
+    <nav className="h-9 shrink-0 grid grid-cols-3 text-sm">
+      {SECTIONS.map((s) => (
+        <Link
+          key={s.id}
+          to={s.to}
+          className={cn(
+            'flex items-center justify-center',
+            section === s.id
+              ? 'text-fg shadow-[inset_0_-1px_0_var(--color-muted)]'
+              : 'text-muted hover:text-fg',
+          )}
+        >
+          {s.id}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function MachinesNav() {
+  const hosts = useQuery(hostsQueryOptions).data ?? [];
+  return (
+    <div className="py-1.5">
+      {hosts
+        .filter((h) => !h.revokedAt)
+        .map((h) => (
+          <div
+            key={h.id}
+            className="h-8 flex items-center gap-2.5 px-(--pane-x) text-sm text-fg/80"
+          >
+            <span
+              className={cn(
+                'size-2 rounded-full',
+                h.online ? 'bg-muted/70' : 'bg-muted/40',
+              )}
+            />
+            <span className="truncate">{h.name}</span>
+            <span className="ml-auto text-xs text-muted">
+              {h.online ? (h.daemon ? 'daemon' : 'online') : 'offline'}
+            </span>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function SettingsNav({ me }: { me: Me }) {
+  const { pathname } = useLocation();
+  const items = [
+    { to: '/settings', label: 'account' },
+    ...(me.role === 'admin' ? [{ to: '/settings/admin', label: 'admin' }] : []),
+  ];
+  return (
+    <div className="py-1.5">
+      {items.map((item) => (
+        <Link
+          key={item.to}
+          to={item.to}
+          className={cn(
+            'h-8 flex items-center px-(--pane-x) text-sm',
+            pathname === item.to
+              ? 'bg-fg/6 shadow-[inset_2px_0_0_var(--color-muted)] text-fg'
+              : 'text-fg/80 hover:bg-fg/4',
+          )}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function NewSession({
+  above,
+  compact,
+}: {
+  above?: boolean;
+  compact?: boolean;
+}) {
+  const hosts = useQuery(hostsQueryOptions).data ?? [];
+  const sessions = useQuery(sessionsQueryOptions).data ?? [];
+  const recentCwds = [
+    ...new Set(
+      [...sessions]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((s) => s.cwd),
+    ),
+  ].slice(0, 30);
+  return (
+    <NewSessionButton
+      hosts={hosts}
+      recentCwds={recentCwds}
+      above={above}
+      label={compact ? '+ new' : '+ new session'}
+      buttonClassName={
+        compact
+          ? 'h-7 px-2 border border-fg text-sm cursor-pointer'
+          : 'w-full h-7 border border-muted/60 text-sm text-muted cursor-pointer hover:text-fg hover:border-fg'
+      }
+    />
+  );
+}
+
+/**
+ * Top bar, then (from lg) the navigator beside the page; phones get a bottom tab bar instead.
+ * The page scrolls the window: the side columns stick, so the session view's scroll logic holds.
+ */
+export function AppShell({
+  me,
+  children,
+}: {
+  me: Me | null;
+  children: React.ReactNode;
+}) {
+  const { pathname } = useLocation();
+  const section = sectionOf(pathname);
+  const inSession = pathname.startsWith('/s/');
+  const [navWidth, setNavWidth, resetNavWidth] = usePaneWidth('nav', 300);
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-session', inSession);
+  }, [inSession]);
+
+  return (
+    <div className="isolate w-full [--pane-x:var(--layout-padding)]">
+      <header
+        className={cn(
+          'fixed inset-x-0 top-0 z-100 h-10 bg-bg border-b border-fg px-(--pane-x) flex items-center justify-between gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr]',
+          inSession && 'max-lg:hidden',
+        )}
+      >
+        <Brand />
+        {me ? (
+          <span className="max-lg:hidden">
+            <Search />
+          </span>
+        ) : (
+          <span />
+        )}
+        {me && (
+          <span className="justify-self-end text-sm">
+            <span className="lg:hidden">
+              {section === 'sessions' && <NewSession compact />}
+            </span>
+            <Link
+              to="/settings"
+              className="max-lg:hidden text-muted hover:text-fg"
+              title={me.email}
+            >
+              {me.name}
+            </Link>
+          </span>
+        )}
+      </header>
+      {me ? (
+        <SignedIn
+          me={me}
+          section={section}
+          inSession={inSession}
+          navWidth={navWidth}
+          setNavWidth={setNavWidth}
+          resetNavWidth={resetNavWidth}
+        >
+          {children}
+        </SignedIn>
+      ) : (
+        <div className="pt-(--header-height)">{children}</div>
+      )}
+    </div>
+  );
+}
+
+function SignedIn({
+  me,
+  section,
+  inSession,
+  navWidth,
+  setNavWidth,
+  resetNavWidth,
+  children,
+}: {
+  me: Me;
+  section: Section;
+  inSession: boolean;
+  navWidth: number;
+  setNavWidth: (px: number) => void;
+  resetNavWidth: () => void;
+  children: React.ReactNode;
+}) {
+  useHostEvents();
+  return (
+    <>
+      <div
+        style={{ '--nav-width': `${navWidth}px` } as React.CSSProperties}
+        className={cn(
+          'min-h-dvh pt-(--header-height) lg:grid lg:grid-cols-[var(--nav-width)_auto_minmax(0,1fr)]',
+          !inSession && 'max-lg:pb-14',
+        )}
+      >
+        <aside className="max-lg:hidden">
+          {/* z-20: sticky makes a stacking context; the new-session menu must open over the page. */}
+          <div className="sticky z-20 top-(--header-height) h-[calc(100dvh-var(--header-height))] flex flex-col bg-bg">
+            <SideTabs section={section} />
+            <div className="flex-1 overflow-y-auto">
+              {section === 'sessions' && <SessionNav />}
+              {section === 'machines' && <MachinesNav />}
+              {section === 'settings' && <SettingsNav me={me} />}
+            </div>
+            <div className="p-(--pane-x) border-t border-muted">
+              <NewSession above />
+            </div>
+          </div>
+        </aside>
+        <PaneDivider
+          label="resize navigator"
+          width={navWidth}
+          onResize={setNavWidth}
+          onReset={resetNavWidth}
+          className="max-lg:hidden"
+        />
+        <main className="min-w-0">{children}</main>
+      </div>
+      {!inSession && (
+        <nav className="lg:hidden fixed inset-x-0 bottom-0 z-90 h-14 bg-bg border-t border-muted grid grid-cols-3 pb-[env(safe-area-inset-bottom)]">
+          {SECTIONS.map((s) => (
+            <Link
+              key={s.id}
+              to={s.to}
+              className={cn(
+                'flex flex-col items-center justify-center gap-0.5 text-[0.8125rem]',
+                section === s.id
+                  ? 'text-fg font-bold shadow-[inset_0_2px_0_var(--color-fg)]'
+                  : 'text-muted',
+              )}
+            >
+              <span className="text-base leading-none font-normal">
+                {s.glyph}
+              </span>
+              {s.id}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </>
+  );
+}
