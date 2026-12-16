@@ -53,8 +53,12 @@ function useCurrentPrompt(
     };
     update.current();
     window.addEventListener('scroll', onScroll, { passive: true });
+    // Entries render (and images load) after the list: without a scroll event the pick would be stale.
+    const resized = new ResizeObserver(onScroll);
+    resized.observe(document.body);
     return () => {
       window.removeEventListener('scroll', onScroll);
+      resized.disconnect();
       cancelAnimationFrame(frame);
     };
   }, [prompts]);
@@ -97,13 +101,11 @@ function scrollParent(el: HTMLElement) {
 export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
   const [current, pick] = useCurrentPrompt(prompts, load);
   const list = useRef<HTMLOListElement>(null);
-  // The session the list was last centered for: a new session centers again.
-  const placedFor = useRef<string | undefined>(undefined);
 
-  // Keeps the current prompt in view as the transcript scrolls: centered when the list first
-  // shows (opening a session lands near the last prompt), then only as far as needed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the current prompt changes
-  useEffect(() => {
+  // Keeps the current prompt in view. A far jump (opening a session, or earlier prompts arriving
+  // from the index and pushing it down) centers it; reading along scrolls only as far as needed.
+  const place = useRef(() => {});
+  place.current = () => {
     const item = list.current?.querySelector<HTMLElement>('[aria-current]');
     const pane = item && scrollParent(item);
     if (!item || !pane) {
@@ -111,16 +113,32 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
     }
     const itemBox = item.getBoundingClientRect();
     const paneBox = pane.getBoundingClientRect();
-    if (placedFor.current !== prompts[0]?.entryId) {
-      placedFor.current = prompts[0]?.entryId;
+    const above = paneBox.top - itemBox.top;
+    const below = itemBox.bottom - paneBox.bottom;
+    if (above > paneBox.height || below > paneBox.height) {
       pane.scrollTop +=
         itemBox.top - paneBox.top - (paneBox.height - itemBox.height) / 2;
-    } else if (itemBox.top < paneBox.top) {
-      pane.scrollTop -= paneBox.top - itemBox.top;
-    } else if (itemBox.bottom > paneBox.bottom) {
-      pane.scrollTop += itemBox.bottom - paneBox.bottom;
+    } else if (above > 0) {
+      pane.scrollTop -= above;
+    } else if (below > 0) {
+      pane.scrollTop += below;
     }
-  }, [current]);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the current prompt or the list changes
+  useEffect(() => place.current(), [current, prompts]);
+  // The panel may get its size after the first placement (layout, a restored width, a window resize).
+  const hasList = prompts.length > 0;
+  useEffect(() => {
+    const ol = list.current;
+    const pane = ol && scrollParent(ol);
+    if (!hasList || !ol || !pane) {
+      return;
+    }
+    const resized = new ResizeObserver(() => place.current());
+    resized.observe(pane);
+    resized.observe(ol);
+    return () => resized.disconnect();
+  }, [hasList]);
 
   if (prompts.length === 0) {
     return (
