@@ -377,6 +377,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-16 · UI · Light line under the session header; sessions page: filter panel always docked at xl (button only below), time range at its bottom, filter and table headers aligned, 14px table; all fields use the search box's soft border (dark on focus); send not bold.
 - 2026-12-16 · UI · New workspace design (D40): app shell with navigator and inspector, phone tab bar and session header, `#n · time · duration` above prompts, soft muted bars, frameless sections (Box), session table fits its width again. Old SessionBar, drawers and design RootLayout/SideNav no longer used. Context/token/cost in the info tab not shown: pi does not report them to the server yet.
 - 2026-12-15 · docs/UI · README previews retaken (full-height panels, 12rem nav). Fix: the prompt panel's negative bottom margin made the session page 12px taller, shifting the nav up when scrolled to the end.
 - 2026-12-15 · UI · Left panes as full-height panels (variant B): from the nav border to the divider line, inner padding = layout padding, full-width row highlight with a 2px bar; the session title bar's line runs edge to edge; phone drawer/sheet rows match.

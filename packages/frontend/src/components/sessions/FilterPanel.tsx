@@ -9,6 +9,8 @@ import {
   keptOptions,
   ofColumn,
   onlyOption,
+  RANGES,
+  type Range,
   rangeOf,
   STATUS_OPTIONS,
   setColumn,
@@ -26,7 +28,10 @@ export interface FilterPanelProps {
   hosts: string[];
   /** Sessions per value, under the other filters. */
   counts: Record<'host' | 'status', Map<string, number>>;
-  onClose: () => void;
+  range: Range;
+  onRange: (range: Range) => void;
+  /** Set when shown as a sheet; the docked panel has no close button. */
+  onClose?: () => void;
 }
 
 const COLUMNS = Object.keys(FILTER_COLUMNS) as FilterColumn[];
@@ -37,6 +42,8 @@ export function FilterPanel({
   onChange,
   hosts,
   counts,
+  range,
+  onRange,
   onClose,
 }: FilterPanelProps) {
   const [open, setOpen] = useState(
@@ -51,7 +58,7 @@ export function FilterPanel({
 
   return (
     <div className="text-sm">
-      <div className="flex flex-row items-center gap-2 px-(--layout-padding) pb-1">
+      <div className="h-9 flex flex-row items-center gap-2 px-(--layout-padding)">
         <span className="font-bold uppercase">filters</span>
         {active.length > 0 && (
           <span className="bg-fg text-bg px-1 text-xs">{active.length}</span>
@@ -65,14 +72,16 @@ export function FilterPanel({
             clear all
           </button>
         )}
-        <button
-          type="button"
-          aria-label="close filters"
-          className={`${active.length > 0 ? '' : 'ml-auto'} cursor-pointer text-muted hover:text-fg`}
-          onClick={onClose}
-        >
-          <X size={16} />
-        </button>
+        {onClose && (
+          <button
+            type="button"
+            aria-label="close filters"
+            className={`${active.length > 0 ? '' : 'ml-auto'} cursor-pointer text-muted hover:text-fg`}
+            onClick={onClose}
+          >
+            <X size={16} />
+          </button>
+        )}
       </div>
       {COLUMNS.map((column) => (
         <Facet
@@ -108,6 +117,21 @@ export function FilterPanel({
           )}
         </Facet>
       ))}
+      <label className="flex flex-col gap-1 px-(--layout-padding) pt-3">
+        <span className="text-muted">Time range</span>
+        <select
+          className={inputClass}
+          value={range}
+          aria-label="time range"
+          onChange={(e) => onRange(e.target.value as Range)}
+        >
+          {Object.entries(RANGES).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }

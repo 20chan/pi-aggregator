@@ -232,7 +232,7 @@ export function SessionTable({
 
   return (
     <div className="@container">
-      <table className="w-full text-sm lg:text-base border-collapse">
+      <table className="w-full text-sm border-collapse">
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>

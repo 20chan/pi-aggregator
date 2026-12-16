@@ -86,7 +86,7 @@ export function SessionHeader({
   return (
     <div
       data-session-bar
-      className="sticky top-(--header-height) z-30 h-(--session-bar-height) bg-bg max-lg:border-b max-lg:border-fg flex flex-row items-center gap-1 min-w-0"
+      className="sticky top-(--header-height) z-30 h-(--session-bar-height) bg-bg border-b border-muted/40 max-lg:border-fg flex flex-row items-center gap-1 min-w-0"
     >
       <Link
         to="/"

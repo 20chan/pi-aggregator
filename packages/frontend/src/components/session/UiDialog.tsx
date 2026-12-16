@@ -48,7 +48,7 @@ export function UiDialog({ request }: { request: UiRequest }) {
           placeholder={request.placeholder}
           rows={request.method === 'editor' ? 8 : 2}
           aria-label={request.title ?? 'answer'}
-          className="w-full bg-transparent border border-muted p-1 focus:outline-none focus:border-fg"
+          className="w-full bg-transparent border border-muted/60 p-1 focus:outline-none focus:border-fg"
         />
       )}
 

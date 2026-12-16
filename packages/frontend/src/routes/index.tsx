@@ -76,7 +76,6 @@ export const Route = createFileRoute('/')({
   },
 });
 
-const RAIL_KEY = 'agg-filters-rail';
 // Wide enough for the nav, a 15rem filter rail and the table side by side (xl).
 const WIDE = matchMedia('(min-width: 80rem)');
 const subscribeWide = (onChange: () => void) => {
@@ -85,23 +84,12 @@ const subscribeWide = (onChange: () => void) => {
 };
 
 function RouteComponent() {
-  const [rail, setRail] = useState(
-    () => localStorage.getItem(RAIL_KEY) !== '0',
-  );
   const [sheet, setSheet] = useState(false);
   const [paneWidth, setPaneWidth, resetPaneWidth] = usePaneWidth(
     'filters',
     240,
   );
   const wide = useSyncExternalStore(subscribeWide, () => WIDE.matches);
-  const toggleFilters = () => {
-    if (wide) {
-      localStorage.setItem(RAIL_KEY, rail ? '0' : '1');
-      setRail(!rail);
-    } else {
-      setSheet(!sheet);
-    }
-  };
 
   const { data: sessions } = useSuspenseQuery(sessionsQueryOptions);
   const { data: hosts } = useSuspenseQuery(hostsQueryOptions);
@@ -147,10 +135,14 @@ function RouteComponent() {
     list.reduce((n, r) => n + 1 + count(r.subRows), 0);
   const setFilters = (filters: Filter[]) =>
     setSearch({ f: filters.length ? filters : undefined });
-  const panel = (onClose: () => void) => (
+  const panel = (onClose?: () => void) => (
     <FilterPanel
       filters={query.filters}
       onChange={setFilters}
+      range={query.range}
+      onRange={(range) =>
+        setSearch({ range: range === 'all' ? undefined : range })
+      }
       hosts={[...new Set(hosts.map((h) => h.name))]}
       counts={{
         host: optionCounts(rows, query, 'host'),
@@ -183,39 +175,26 @@ function RouteComponent() {
         </div>
         <FilterBar
           query={query}
-          filtersOpen={wide ? rail : sheet}
-          onToggleFilters={toggleFilters}
-          onChange={(q) =>
-            setSearch({
-              q: q.q || undefined,
-              range: q.range === 'all' ? undefined : q.range,
-            })
-          }
+          filtersOpen={sheet}
+          onToggleFilters={() => setSheet(!sheet)}
+          onChange={(q) => setSearch({ q: q.q || undefined })}
         />
         <div
           style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
-          className={
-            rail
-              ? 'xl:flex-1 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)]'
-              : ''
-          }
+          className="xl:flex-1 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)]"
         >
-          {rail && (
-            <aside className="max-xl:hidden -ml-(--layout-padding)">
-              <div className="sticky top-(--header-height) max-h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
-                {panel(toggleFilters)}
-              </div>
-            </aside>
-          )}
-          {rail && (
-            <PaneDivider
-              label="resize filters"
-              width={paneWidth}
-              onResize={setPaneWidth}
-              onReset={resetPaneWidth}
-              className="max-xl:hidden"
-            />
-          )}
+          <aside className="max-xl:hidden -ml-(--layout-padding)">
+            <div className="sticky top-(--header-height) max-h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
+              {panel()}
+            </div>
+          </aside>
+          <PaneDivider
+            label="resize filters"
+            width={paneWidth}
+            onResize={setPaneWidth}
+            onReset={resetPaneWidth}
+            className="max-xl:hidden"
+          />
           <div className="min-w-0 xl:pb-(--layout-padding)">
             <SessionTable
               rows={filtered}

@@ -1,4 +1,3 @@
-import { cn } from '@pi-aggregator/design';
 import { MAYBE_OPEN } from '@pi-aggregator/protocol';
 import { useMutation } from '@tanstack/react-query';
 import { ImagePlus, X } from 'lucide-react';
@@ -171,7 +170,7 @@ export function Composer({ base, state, access }: ComposerProps) {
               : 'message pi…'
         }
         aria-label="prompt"
-        className="w-full bg-transparent border border-muted p-1 resize-none focus:outline-none focus:border-fg"
+        className="w-full bg-transparent border border-muted/60 p-1 resize-none focus:outline-none focus:border-fg"
       />
       <div className="flex flex-row flex-wrap items-center gap-1">
         <input
@@ -212,7 +211,7 @@ export function Composer({ base, state, access }: ComposerProps) {
             <button
               type="button"
               title="delivered after the current tool calls (Enter)"
-              className={cn(buttonClass, 'font-bold')}
+              className={buttonClass}
               disabled={!canSend}
               onClick={() => send.mutate({ deliverAs: 'steer' })}
             >
@@ -232,7 +231,7 @@ export function Composer({ base, state, access }: ComposerProps) {
           <button
             type="button"
             title="Enter"
-            className={cn(buttonClass, 'font-bold')}
+            className={buttonClass}
             disabled={!canSend}
             onClick={() => send.mutate({ deliverAs: 'steer' })}
           >

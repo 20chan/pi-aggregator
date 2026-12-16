@@ -53,7 +53,7 @@ function FollowUpRow({
               op.mutate({ name: 'edit', text: draft });
             }
           }}
-          className="w-full bg-transparent border border-muted p-1 resize-none text-fg focus:outline-none focus:border-fg"
+          className="w-full bg-transparent border border-muted/60 p-1 resize-none text-fg focus:outline-none focus:border-fg"
         />
         <div className="flex flex-row gap-1 justify-end">
           <button

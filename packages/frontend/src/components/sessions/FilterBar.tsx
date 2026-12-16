@@ -1,10 +1,5 @@
 import { ListFilter } from 'lucide-react';
-import {
-  isActive,
-  RANGES,
-  type Range,
-  type SessionQuery,
-} from '#/lib/sessionFilters';
+import { isActive, type SessionQuery } from '#/lib/sessionFilters';
 import { buttonClass, inputClass } from '../ui';
 
 export interface FilterBarProps {
@@ -23,7 +18,8 @@ export function FilterBar({
   const active = new Set(query.filters.filter(isActive).map((f) => f.column))
     .size;
   return (
-    <div className="flex flex-row flex-wrap items-center gap-1 mb-(--layout-gap)">
+    // From xl the filter panel is docked beside the table and the top bar searches.
+    <div className="xl:hidden flex flex-row flex-wrap items-center gap-1 mb-(--layout-gap)">
       <button
         type="button"
         className={`${buttonClass} flex flex-row items-center gap-1 ${filtersOpen ? 'bg-fg text-bg' : ''}`}
@@ -49,18 +45,6 @@ export function FilterBar({
         onChange={(e) => onChange({ ...query, q: e.target.value })}
         aria-label="search sessions"
       />
-      <select
-        className={inputClass}
-        value={query.range}
-        aria-label="time range"
-        onChange={(e) => onChange({ ...query, range: e.target.value as Range })}
-      >
-        {Object.entries(RANGES).map(([id, label]) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }
