@@ -59,7 +59,7 @@ export function FilterPanel({
   return (
     <div className="text-sm">
       <div className="h-9 flex flex-row items-center gap-2 px-(--layout-padding)">
-        <span className="font-bold uppercase">filters</span>
+        <span>filters</span>
         {active.length > 0 && (
           <span className="bg-fg text-bg px-1 text-xs">{active.length}</span>
         )}
@@ -360,7 +360,7 @@ export function FilterSheet({
       <div
         role="dialog"
         aria-label="filters"
-        className="fixed inset-x-0 bottom-0 z-90 h-[85svh] flex flex-col bg-bg border-t border-fg pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 z-90 h-[85svh] flex flex-col bg-bg border-t border-fg pb-[env(safe-area-inset-bottom)] sm:left-auto sm:top-0 sm:h-auto sm:w-96 sm:border-t-0 sm:border-l sm:border-muted"
       >
         <div className="flex-1 overflow-y-auto py-(--layout-padding)">
           {children}

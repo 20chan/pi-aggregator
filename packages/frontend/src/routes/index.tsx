@@ -9,17 +9,14 @@ import {
   resumableQueryOptions,
   sessionsQueryOptions,
 } from '#/components/queries';
-import {
-  FilterBar,
-  FilterPanel,
-  FilterSheet,
-  SessionTable,
-} from '#/components/sessions';
+import { FilterPanel, FilterSheet, SessionTable } from '#/components/sessions';
 import { SessionNav } from '#/components/shell/SessionNav';
+import { inputClass } from '#/components/ui';
 import {
   FILTER_COLUMNS,
   type Filter,
   filterRows,
+  isActive,
   optionCounts,
   RANGES,
   type Range,
@@ -87,7 +84,7 @@ function RouteComponent() {
   const [sheet, setSheet] = useState(false);
   const [paneWidth, setPaneWidth, resetPaneWidth] = usePaneWidth(
     'filters',
-    240,
+    300,
   );
   const wide = useSyncExternalStore(subscribeWide, () => WIDE.matches);
 
@@ -111,6 +108,9 @@ function RouteComponent() {
     filters: search.f ?? [],
   };
   const filtered = filterRows(rows, query);
+  const activeFilters = new Set(
+    query.filters.filter(isActive).map((f) => f.column),
+  ).size;
   const [sortId, sortDir] = (search.sort ?? 'lastActiveAt.desc').split('.');
   const sorting: SortingState = [{ id: sortId, desc: sortDir === 'desc' }];
 
@@ -165,37 +165,39 @@ function RouteComponent() {
           </Link>
         </div>
       )}
-      {/* At xl the filter panel runs to the bottom of the screen. */}
-      <Page
-        className={`xl:flex xl:flex-col xl:pb-0 ${search.table ? '' : 'max-lg:hidden'}`}
+      {/* Laid out like a session: the table in the middle, filters where the inspector goes. */}
+      <div
+        style={{ '--inspector-width': `${paneWidth}px` } as React.CSSProperties}
+        className={`xl:grid xl:grid-cols-[minmax(0,1fr)_auto_var(--inspector-width)] ${search.table ? '' : 'max-lg:hidden'}`}
       >
-        <div className="h-8 flex items-center gap-2">
-          <span className="font-bold">all sessions</span>
-          <span className="text-xs text-muted">{count(rows)}</span>
-        </div>
-        <FilterBar
-          query={query}
-          filtersOpen={sheet}
-          onToggleFilters={() => setSheet(!sheet)}
-          onChange={(q) => setSearch({ q: q.q || undefined })}
-        />
-        <div
-          style={{ '--pane-width': `${paneWidth}px` } as React.CSSProperties}
-          className="xl:flex-1 xl:grid xl:grid-cols-[var(--pane-width)_auto_minmax(0,1fr)]"
-        >
-          <aside className="max-xl:hidden -ml-(--layout-padding)">
-            <div className="sticky top-(--header-height) max-h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
-              {panel()}
+        <div className="min-w-0 px-(--pane-x) pb-(--layout-padding)">
+          <div className="sticky top-(--header-height) z-30 h-(--session-bar-height) bg-bg border-b border-muted/40 flex flex-row items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <div className="font-bold">all sessions</div>
+              <div className="max-lg:hidden text-xs text-muted">
+                {count(filtered)} of {count(rows)} sessions
+              </div>
             </div>
-          </aside>
-          <PaneDivider
-            label="resize filters"
-            width={paneWidth}
-            onResize={setPaneWidth}
-            onReset={resetPaneWidth}
-            className="max-xl:hidden"
+            <button
+              type="button"
+              className="xl:hidden h-7 px-2 border border-muted/60 text-sm cursor-pointer hover:border-fg"
+              aria-expanded={sheet}
+              onClick={() => setSheet(true)}
+            >
+              filters
+              {activeFilters > 0 && ` (${activeFilters})`}
+            </button>
+          </div>
+          <input
+            // The top bar's search does this from lg.
+            className={`${inputClass} lg:hidden w-full mt-2`}
+            type="search"
+            placeholder="search title, directory, host, id"
+            value={query.q}
+            onChange={(e) => setSearch({ q: e.target.value || undefined })}
+            aria-label="search sessions"
           />
-          <div className="min-w-0 xl:pb-(--layout-padding)">
+          <div className="pt-1">
             <SessionTable
               rows={filtered}
               sorting={sorting}
@@ -207,17 +209,27 @@ function RouteComponent() {
                 })
               }
             />
-            <div className="text-sm text-muted mt-1">
-              {count(filtered)} of {count(rows)} sessions
-            </div>
           </div>
         </div>
-        {sheet && !wide && (
-          <FilterSheet shown={count(filtered)} onClose={() => setSheet(false)}>
-            {panel(() => setSheet(false))}
-          </FilterSheet>
-        )}
-      </Page>
+        <PaneDivider
+          label="resize filters"
+          width={paneWidth}
+          onResize={setPaneWidth}
+          onReset={resetPaneWidth}
+          invert
+          className="max-xl:hidden"
+        />
+        <aside className="max-xl:hidden">
+          <div className="sticky top-(--header-height) h-[calc(100dvh-var(--header-height))] overflow-y-auto pb-(--layout-padding)">
+            {panel()}
+          </div>
+        </aside>
+      </div>
+      {sheet && !wide && (
+        <FilterSheet shown={count(filtered)} onClose={() => setSheet(false)}>
+          {panel(() => setSheet(false))}
+        </FilterSheet>
+      )}
     </>
   );
 }
