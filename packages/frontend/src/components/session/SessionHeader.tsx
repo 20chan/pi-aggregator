@@ -6,7 +6,7 @@ import { renameSession } from '#/lib/api';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
 import { statusOf } from '#/lib/sessionRows';
 import { sessionLabel } from '#/lib/utils';
-import { StatusBadge } from '../StatusBadge';
+import { StatusDot } from '../StatusDot';
 import { buttonClass, inputClass } from '../ui';
 
 function NameEditor({
@@ -105,6 +105,16 @@ export function SessionHeader({
         ) : (
           <div className="flex flex-row items-center gap-2 min-w-0">
             <span
+              className="shrink-0 flex"
+              title={
+                waiting
+                  ? `waiting for input on the host: ${waiting.title ?? ''}`
+                  : statusOf(s)
+              }
+            >
+              <StatusDot status={statusOf(s)} />
+            </span>
+            <span
               className="font-bold truncate min-w-0"
               title={sessionLabel(s)}
             >
@@ -121,16 +131,6 @@ export function SessionHeader({
                 <Pencil size={13} />
               </button>
             )}
-            <span
-              className="shrink-0 max-lg:ml-auto"
-              title={
-                waiting
-                  ? `waiting for input on the host: ${waiting.title ?? ''}`
-                  : undefined
-              }
-            >
-              <StatusBadge status={statusOf(s)} />
-            </span>
             {!open && (
               <span title="reconnecting" className="shrink-0 text-muted">
                 <WifiOff size={14} />

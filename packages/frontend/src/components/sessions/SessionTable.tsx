@@ -112,6 +112,8 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
 interface ColumnMeta {
   right?: boolean;
   className?: string;
+  /** Header width; the table is fixed-layout, so columns keep their size as rows change. */
+  width?: string;
 }
 
 const time = (iso: string | null) => (iso ? new Date(iso).getTime() : -1);
@@ -131,21 +133,26 @@ const columns: ColumnDef<SessionRow>[] = [
     header: 'Status',
     accessorFn: (r) => STATUS_RANK[r.status],
     cell: ({ row }) => <StatusBadge status={row.original.status} />,
-    meta: { className: 'hidden @xl:table-cell' } satisfies ColumnMeta,
+    meta: {
+      width: 'w-28',
+      className: 'hidden @xl:table-cell',
+    } satisfies ColumnMeta,
   },
   {
     id: 'label',
     header: 'Session',
     accessorFn: (r) => r.label.toLowerCase(),
     cell: ({ row }) => <NameCell row={row} />,
-    meta: { className: 'w-full max-w-0' } satisfies ColumnMeta,
   },
   {
     id: 'host',
     header: 'Host',
     accessorFn: (r) => r.hostName,
     cell: ({ row }) => row.original.hostName,
-    meta: { className: 'hidden @xl:table-cell' } satisfies ColumnMeta,
+    meta: {
+      width: 'w-32',
+      className: 'hidden @xl:table-cell',
+    } satisfies ColumnMeta,
   },
   {
     id: 'cwd',
@@ -156,7 +163,10 @@ const columns: ColumnDef<SessionRow>[] = [
         {shortPath(row.original.cwd)}
       </span>
     ),
-    meta: { className: 'hidden @4xl:table-cell' } satisfies ColumnMeta,
+    meta: {
+      width: 'w-44',
+      className: 'hidden @4xl:table-cell',
+    } satisfies ColumnMeta,
   },
   {
     id: 'createdAt',
@@ -166,7 +176,10 @@ const columns: ColumnDef<SessionRow>[] = [
       row.original.createdAt
         ? formatDateShortTime(row.original.createdAt)
         : '—',
-    meta: { className: 'hidden @6xl:table-cell' } satisfies ColumnMeta,
+    meta: {
+      width: 'w-40',
+      className: 'hidden @6xl:table-cell',
+    } satisfies ColumnMeta,
   },
   {
     id: 'lastActiveAt',
@@ -177,7 +190,10 @@ const columns: ColumnDef<SessionRow>[] = [
         {formatAgo(row.original.lastActiveAt)}
       </span>
     ),
-    meta: { className: 'hidden @xl:table-cell' } satisfies ColumnMeta,
+    meta: {
+      width: 'w-40',
+      className: 'hidden @xl:table-cell',
+    } satisfies ColumnMeta,
   },
   {
     id: 'duration',
@@ -187,13 +203,17 @@ const columns: ColumnDef<SessionRow>[] = [
       row.original.durationMs === null
         ? '—'
         : formatDuration(row.original.durationMs),
-    meta: { className: 'hidden @5xl:table-cell' } satisfies ColumnMeta,
+    meta: {
+      width: 'w-24',
+      className: 'hidden @5xl:table-cell',
+    } satisfies ColumnMeta,
   },
   {
     id: 'prompts',
     header: 'Traces',
     accessorFn: (r) => r.prompts,
     meta: {
+      width: 'w-20',
       right: true,
       className: 'hidden @2xl:table-cell',
     } satisfies ColumnMeta,
@@ -232,7 +252,7 @@ export function SessionTable({
 
   return (
     <div className="@container">
-      <table className="w-full text-sm border-collapse">
+      <table className="w-full table-fixed text-sm border-collapse">
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
@@ -249,6 +269,7 @@ export function SessionTable({
                       meta?.right ? 'text-right' : 'text-left',
                       // Lines the header up with the names, past the expand arrow.
                       header.column.id === 'label' && 'pl-5',
+                      meta?.width,
                       meta?.className,
                     )}
                   >
@@ -281,7 +302,7 @@ export function SessionTable({
                   <td
                     key={cell.id}
                     className={cn(
-                      'py-1 pr-3 whitespace-nowrap',
+                      'py-1 pr-3 whitespace-nowrap overflow-hidden text-ellipsis',
                       cell.column.id !== 'label' && 'text-muted',
                       meta?.right && 'text-right tabular-nums',
                       meta?.className,

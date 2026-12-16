@@ -377,6 +377,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-16 · UI · Status dots without halo (StatusDot, quiet palette in side lists); session header shows a colored dot instead of the status badge; brand no longer clips descenders; session table fixed-layout (columns keep their width while loading and searching); navigator rows as tall as table rows (44px), subagents folded by default with a chevron (the viewed one unfolds its parents); filter "all" aligned with the counts.
 - 2026-12-16 · UI · All-sessions page laid out like a session: sticky header (title, "n of m sessions"), table in the middle, filters docked on the right like the inspector (resizable; a right drawer below xl, bottom sheet on phones). FilterBar removed.
 - 2026-12-16 · UI · Light line under the session header; sessions page: filter panel always docked at xl (button only below), time range at its bottom, filter and table headers aligned, 14px table; all fields use the search box's soft border (dark on focus); send not bold.
 - 2026-12-16 · UI · New workspace design (D40): app shell with navigator and inspector, phone tab bar and session header, `#n · time · duration` above prompts, soft muted bars, frameless sections (Box), session table fits its width again. Old SessionBar, drawers and design RootLayout/SideNav no longer used. Context/token/cost in the info tab not shown: pi does not report them to the server yet.

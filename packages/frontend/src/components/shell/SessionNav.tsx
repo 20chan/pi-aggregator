@@ -1,63 +1,95 @@
 import { cn } from '@pi-aggregator/design';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import type { RowStatus, SessionRow } from '#/lib/sessionRows';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import type { SessionRow } from '#/lib/sessionRows';
 import { buildRows } from '#/lib/sessionRows';
 import { shortAgo } from '#/lib/utils';
 import { hostsQueryOptions, sessionsQueryOptions } from '../queries';
+import { StatusDot } from '../StatusDot';
 
-// Only states that need attention keep their color; the rest stay quiet next to the transcript.
-const DOT: Record<RowStatus, string> = {
-  working: 'bg-yellow ring-2 ring-yellow/30',
-  'needs input': 'bg-red',
-  idle: 'bg-muted/70',
-  offline: 'bg-muted/40',
-  'on disk': 'border border-muted',
-};
+// Rows are as tall as the all-sessions table's, so both lists read alike.
+const ROW = 'h-11';
+
+const contains = (row: SessionRow, id: string | undefined): boolean =>
+  row.subRows.some((c) => c.id === id || contains(c, id));
 
 function Item({
   row,
   depth,
   current,
+  open,
+  toggle,
 }: {
   row: SessionRow;
   depth: number;
   current: string | undefined;
+  open: Set<string>;
+  toggle: (id: string) => void;
 }) {
   const on = row.id === current;
+  // Subagents start folded; the one being viewed unfolds its parents.
+  const expanded = open.has(row.id) || contains(row, current);
   return (
     <>
-      <Link
-        to="/s/$hostId/$sessionId"
-        params={{ hostId: row.hostId, sessionId: row.id }}
+      <div
         className={cn(
-          'h-8 grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-2.5 px-(--pane-x) text-sm',
+          ROW,
+          'flex items-center text-sm',
           on
             ? 'bg-fg/6 shadow-[inset_2px_0_0_var(--color-muted)] text-fg'
             : 'text-fg/80 hover:bg-fg/4',
         )}
-        style={
-          depth
-            ? { paddingLeft: `calc(var(--pane-x) + ${depth * 1.25}rem)` }
-            : undefined
-        }
+        style={{ paddingLeft: `calc(var(--pane-x) + ${depth * 1.25}rem)` }}
       >
-        <span className={cn('size-2 rounded-full', DOT[row.status])} />
-        <span className={cn('truncate', depth > 0 && !on && 'text-muted')}>
-          {row.label}
-        </span>
-        <span
-          className={cn(
-            'text-xs',
-            row.status === 'needs input' ? 'text-red' : 'text-muted',
-          )}
+        {row.subRows.length > 0 ? (
+          <button
+            type="button"
+            aria-label={expanded ? 'fold subagents' : 'unfold subagents'}
+            aria-expanded={expanded}
+            className="w-4 h-full shrink-0 flex items-center text-muted hover:text-fg cursor-pointer"
+            onClick={() => toggle(row.id)}
+          >
+            {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          </button>
+        ) : (
+          <span className="w-4 shrink-0" />
+        )}
+        <Link
+          to="/s/$hostId/$sessionId"
+          params={{ hostId: row.hostId, sessionId: row.id }}
+          className="h-full flex-1 min-w-0 flex items-center gap-2.5 pr-(--pane-x)"
         >
-          {row.status === 'needs input' ? 'input' : shortAgo(row.lastActiveAt)}
-        </span>
-      </Link>
-      {row.subRows.map((child) => (
-        <Item key={child.id} row={child} depth={depth + 1} current={current} />
-      ))}
+          <StatusDot status={row.status} quiet />
+          <span
+            className={cn('flex-1 truncate', depth > 0 && !on && 'text-muted')}
+          >
+            {row.label}
+          </span>
+          <span
+            className={cn(
+              'text-xs',
+              row.status === 'needs input' ? 'text-red' : 'text-muted',
+            )}
+          >
+            {row.status === 'needs input'
+              ? 'input'
+              : shortAgo(row.lastActiveAt)}
+          </span>
+        </Link>
+      </div>
+      {expanded &&
+        row.subRows.map((child) => (
+          <Item
+            key={child.id}
+            row={child}
+            depth={depth + 1}
+            current={current}
+            open={open}
+            toggle={toggle}
+          />
+        ))}
     </>
   );
 }
@@ -67,6 +99,13 @@ export function SessionNav() {
   const sessions = useQuery(sessionsQueryOptions).data ?? [];
   const hosts = useQuery(hostsQueryOptions).data ?? [];
   const params = useParams({ strict: false }) as { sessionId?: string };
+  const [open, setOpen] = useState(() => new Set<string>());
+  const toggle = (id: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
   const rows = buildRows(hosts, sessions, new Map()).sort((a, b) =>
     b.lastActiveAt.localeCompare(a.lastActiveAt),
   );
@@ -94,7 +133,14 @@ export function SessionNav() {
             {!host.online && ' · offline'}
           </div>
           {rows.map((row) => (
-            <Item key={row.id} row={row} depth={0} current={params.sessionId} />
+            <Item
+              key={row.id}
+              row={row}
+              depth={0}
+              current={params.sessionId}
+              open={open}
+              toggle={toggle}
+            />
           ))}
         </section>
       ))}

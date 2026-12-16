@@ -27,7 +27,7 @@ function Brand() {
   return (
     <Link to="/" className="flex items-center gap-1.5 min-w-0 font-bold">
       <Bot className="size-5 shrink-0" />
-      <span className="text-lg leading-none truncate">pi aggregator</span>
+      <span className="text-lg leading-normal truncate">pi aggregator</span>
     </Link>
   );
 }

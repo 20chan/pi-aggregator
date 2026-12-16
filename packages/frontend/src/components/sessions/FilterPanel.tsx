@@ -159,12 +159,12 @@ function Facet({
         <button
           type="button"
           aria-expanded={expanded}
-          className="w-full flex flex-row flex-wrap items-baseline gap-x-2 py-1.5 pl-(--layout-padding) pr-[calc(var(--layout-padding)+1.25rem)] text-left cursor-pointer hover:bg-fg/5"
+          className="w-full flex flex-row flex-wrap items-baseline gap-x-2 py-1.5 px-(--layout-padding) text-left cursor-pointer hover:bg-fg/5"
           onClick={onToggle}
         >
           <span className="truncate">{label}</span>
           <span
-            className={`ml-auto min-w-0 truncate ${summary ? 'font-bold' : 'text-muted'}`}
+            className={`ml-auto min-w-0 truncate ${summary ? 'font-bold pr-5' : 'text-muted'}`}
           >
             {summary ?? 'all'}
           </span>
