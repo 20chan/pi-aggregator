@@ -256,7 +256,7 @@ moved out to artifacts on arrival.
 ## 7. Repo layout
 
 ```
-pi-aggregator/
+pimux/
   AGENTS.md  PLAN.md  mise.toml  .editorconfig  biome.json
   Aggregator.slnx  Directory.Packages.props
   src/Aggregator.Api/

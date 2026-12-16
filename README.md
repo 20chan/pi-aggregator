@@ -93,7 +93,7 @@ machine that runs agents.
 **1. Run the server**
 
 ```sh
-git clone https://github.com/20chan/pi-aggregator pimux && cd pimux
+git clone https://github.com/20chan/pimux && cd pimux
 cp .env.example .env
 # in .env: AGG_MASTER_KEY=$(openssl rand -base64 32), and AUTH_PASSWORD for the admin account
 docker compose up -d --build
@@ -113,7 +113,7 @@ Open `https://agg.example.com` and log in as `admin` (from `AUTH_USERNAME`). Bac
 **2. Connect a machine**
 
 ```sh
-git clone https://github.com/20chan/pi-aggregator ~/pimux && cd ~/pimux
+git clone https://github.com/20chan/pimux ~/pimux && cd ~/pimux
 pnpm install && pnpm --filter pimux build
 pi install ~/pimux/packages/plugin
 ```
