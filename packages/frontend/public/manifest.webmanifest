@@ -1,6 +1,6 @@
 {
-  "name": "pi aggregator",
-  "short_name": "pi agg",
+  "name": "pimux",
+  "short_name": "pimux",
   "description": "Your pi agents, everywhere.",
   "start_url": "/",
   "scope": "/",

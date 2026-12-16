@@ -163,7 +163,7 @@ export function SessionControls({
                 onClick={() => {
                   if (
                     confirm(
-                      'Delete this mirrored session (and its subagent children) from the aggregator, and hide it? The pi session file on the host is kept.',
+                      'Delete this mirrored session (and its subagent children) from pimux, and hide it? The pi session file on the host is kept.',
                     )
                   ) {
                     remove.mutate();

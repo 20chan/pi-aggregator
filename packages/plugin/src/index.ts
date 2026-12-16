@@ -77,7 +77,7 @@ class Runtime {
   }
 
   stop() {
-    this.attachDone?.('this pi disconnected from the aggregator');
+    this.attachDone?.('this pi disconnected from pimux');
     this.ctx.ui.setWidget('agg-background', undefined);
     clearInterval(this.interval);
     this.children?.stop();
@@ -178,8 +178,7 @@ export default function aggregator(pi: ExtensionAPI) {
   }
 
   pi.registerCommand('agg', {
-    description:
-      'pi-aggregator: login [url] | logout | status | dequeue | attach',
+    description: 'pimux: login [url] | logout | status | dequeue | attach',
     getArgumentCompletions: (prefix) =>
       ['login', 'logout', 'status', 'dequeue', 'attach']
         .filter((c) => c.startsWith(prefix))
@@ -190,7 +189,7 @@ export default function aggregator(pi: ExtensionAPI) {
         case 'login': {
           const url =
             rest[0] ??
-            (await ctx.ui.input('Aggregator URL', 'https://agg.example.com'));
+            (await ctx.ui.input('pimux URL', 'https://agg.example.com'));
           if (!url) {
             return;
           }

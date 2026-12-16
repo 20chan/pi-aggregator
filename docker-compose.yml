@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: packages/frontend/Dockerfile
-    image: pi-aggregator-web
+    image: pimux-web
     restart: unless-stopped
     depends_on:
       backend:
@@ -26,7 +26,7 @@ services:
     build:
       context: .
       dockerfile: src/Aggregator.Api/Dockerfile
-    image: pi-aggregator-backend
+    image: pimux-backend
     restart: unless-stopped
     environment:
       AGG_MASTER_KEY: ${AGG_MASTER_KEY:?set AGG_MASTER_KEY in .env (openssl rand -base64 32)}

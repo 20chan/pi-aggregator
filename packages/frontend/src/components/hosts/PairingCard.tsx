@@ -33,7 +33,7 @@ export function PairingCard() {
         <li>
           Install the plugin on that machine (see the README):{' '}
           <code className="bg-fg/10 px-1">
-            pi install ~/pi-aggregator/packages/plugin
+            pi install ~/pimux/packages/plugin
           </code>
         </li>
         <li>

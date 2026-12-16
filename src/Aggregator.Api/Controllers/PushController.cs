@@ -33,7 +33,7 @@ public class PushController(ILogger<PushController> logger): Controller {
 
   [HttpPost("test")]
   public async Task<IActionResult> Test() {
-    await WebPush.SendToUser(HttpContext.User.UserId(), new WebPush.Payload("pi aggregator", "Notifications work on this device.", "/settings", "test"), logger);
+    await WebPush.SendToUser(HttpContext.User.UserId(), new WebPush.Payload("pimux", "Notifications work on this device.", "/settings", "test"), logger);
     return NoContent();
   }
 }

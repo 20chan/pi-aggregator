@@ -27,8 +27,8 @@ const sectionOf = (path: string): Section =>
 function Brand() {
   return (
     <Link to="/" className="flex items-center gap-1.5 min-w-0 font-bold">
-      <Bot className="size-5 shrink-0" />
-      <span className="text-lg leading-normal truncate">pi aggregator</span>
+      <Bot className="size-4.5 shrink-0" />
+      <span className="text-base leading-normal truncate">pimux</span>
     </Link>
   );
 }

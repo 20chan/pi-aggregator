@@ -1,4 +1,4 @@
-# pi-aggregator
+# pimux
 
 Read [PLAN.md](PLAN.md) before working. It holds the architecture, milestones, decisions and code style (§11).
 

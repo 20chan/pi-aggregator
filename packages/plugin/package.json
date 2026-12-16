@@ -1,7 +1,7 @@
 {
-  "name": "pi-aggregator",
+  "name": "pimux",
   "version": "0.1.0",
-  "description": "Mirror and drive this machine's pi sessions from the pi-aggregator web app.",
+  "description": "Mirror and drive this machine's pi sessions from the pimux web app.",
   "type": "module",
   "keywords": [
     "pi-package",

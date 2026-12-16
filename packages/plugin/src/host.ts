@@ -24,7 +24,7 @@ import {
 
 const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
-Keeps a connection to the aggregator so the web can start, resume and stop
+Keeps a connection to pimux so the web can start, resume and stop
 headless pi sessions on this machine. Pair first with /agg login inside pi.
 Env: PI_AGG_PI_BIN (default: the first pi on PATH outside node_modules).`;
 

@@ -89,10 +89,10 @@ self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
   event.waitUntil(
     (async () => {
-      const tag = data.tag ?? 'pi-aggregator';
+      const tag = data.tag ?? 'pimux';
       // Every push must show a notification, or Chrome shows its own generic one under the Chrome
       // icon. When that session is already on screen, show it and take it away right after.
-      await self.registration.showNotification(data.title ?? 'pi aggregator', {
+      await self.registration.showNotification(data.title ?? 'pimux', {
         body: data.body ?? '',
         tag,
         renotify: true,

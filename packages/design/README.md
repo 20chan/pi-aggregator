@@ -9,5 +9,5 @@ Local changes, not upstream (port them over if wanted there):
 - `Header`: menu button and logo share one icon size, centered in a flex row; title `text-xl`/`lg:text-2xl`.
 - `SideNav`: `match` for detail pages, bold active item, a left drawer with backdrop and Esc on
   mobile, and a `footer` slot.
-- `Box`: no frame and no header rule; the header is a small muted label (pi-aggregator's app shell
+- `Box`: no frame and no header rule; the header is a small muted label (pimux's app shell
   separates sections by space). `RootLayout`, `Header` and `SideNav` are no longer used by the app.

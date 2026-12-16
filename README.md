@@ -1,4 +1,4 @@
-# pi-aggregator
+# pimux
 
 One web app for every [pi](https://pi.dev) coding agent you and your team run, on any machine.
 Watch sessions live, prompt them, start new ones and get notified when they finish, from a
@@ -6,7 +6,7 @@ desktop browser or your phone.
 
 pi runs in a terminal, on whichever machine has the code. With a few machines and a few
 terminals each, keeping track of what every agent is doing (and answering it) means walking
-between screens. pi-aggregator puts them all in one place: a small pi extension on each machine
+between screens. pimux puts them all in one place: a small pi extension on each machine
 connects out to a server you host, and that server gives you and your teammates a
 phone-friendly web app.
 
@@ -65,7 +65,7 @@ phone-friendly web app.
  machine A: pi (terminal) + extension ──────┐
  machine B: pi-agg host daemon → pi, pi, …──┤  outbound WebSocket, host token
                                              ▼
-                               aggregator server (.NET, SQLite, encrypted)
+                                  pimux server (.NET, SQLite, encrypted)
                                              ▲
               browser / phone (PWA) ─────────┘  HTTPS + live updates, login cookie
 ```
@@ -93,7 +93,7 @@ machine that runs agents.
 **1. Run the server**
 
 ```sh
-git clone https://github.com/20chan/pi-aggregator && cd pi-aggregator
+git clone https://github.com/20chan/pi-aggregator pimux && cd pimux
 cp .env.example .env
 # in .env: AGG_MASTER_KEY=$(openssl rand -base64 32), and AUTH_PASSWORD for the admin account
 docker compose up -d --build
@@ -113,9 +113,9 @@ Open `https://agg.example.com` and log in as `admin` (from `AUTH_USERNAME`). Bac
 **2. Connect a machine**
 
 ```sh
-git clone https://github.com/20chan/pi-aggregator ~/pi-aggregator && cd ~/pi-aggregator
-pnpm install && pnpm --filter pi-aggregator build
-pi install ~/pi-aggregator/packages/plugin
+git clone https://github.com/20chan/pi-aggregator ~/pimux && cd ~/pimux
+pnpm install && pnpm --filter pimux build
+pi install ~/pimux/packages/plugin
 ```
 
 In pi, run `/agg login https://agg.example.com` and enter the code from the web's **hosts →
@@ -177,8 +177,8 @@ To start and stop sessions from the web (and answer extension dialogs there), ke
 daemon running on the machine. It uses the token from `/agg login`, so pair first.
 
 ```sh
-pnpm --filter pi-aggregator host                 # from the repo clone
-pnpm --filter pi-aggregator host -- --model x/y  # anything after -- goes to every pi it starts
+pnpm --filter pimux host                 # from the repo clone
+pnpm --filter pimux host -- --model x/y  # anything after -- goes to every pi it starts
 ```
 
 **One pi per session.** A session runs in one pi process at a time, so the web and the terminal
@@ -198,11 +198,11 @@ As a systemd user service (`~/.config/systemd/user/pi-agg.service`):
 
 ```ini
 [Unit]
-Description=pi-aggregator host daemon
+Description=pimux host daemon
 
 [Service]
-WorkingDirectory=%h/pi-aggregator
-ExecStart=/usr/bin/env pnpm --filter pi-aggregator host
+WorkingDirectory=%h/pimux
+ExecStart=/usr/bin/env pnpm --filter pimux host
 Restart=on-failure
 # pi, node and pnpm must be on PATH, or set PI_AGG_PI_BIN=/path/to/pi
 Environment=PATH=%h/.pi/agent/bin:%h/.local/bin:/usr/local/bin:/usr/bin
@@ -225,7 +225,7 @@ Both services have health checks: `docker compose ps` shows `(healthy)`, and `we
 `backend` is healthy. `backend` checks `GET /api/health`, which needs no login and answers `ok`
 when the server is up and its database opens; use the same URL for an outside uptime monitor
 (`https://agg.example.com/api/health`). `web` checks that it serves the app. Details:
-`docker inspect --format '{{json .State.Health}}' pi-aggregator-backend-1`.
+`docker inspect --format '{{json .State.Health}}' $(docker compose ps -q backend)`.
 
 Everything persistent (SQLite databases, encrypted files, login cookie keys) is in the `data`
 volume. Back it up together with `AGG_MASTER_KEY`; neither is useful without the other.

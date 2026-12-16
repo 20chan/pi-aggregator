@@ -1,4 +1,4 @@
-# pi-aggregator — plan
+# pimux — plan
 
 > **Living document.** Update §0 (status) and §10 (progress log) in the same change as
 > the work itself. Record new decisions in §9. If code and this doc disagree, fix one of them.
@@ -378,6 +378,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-16 · docs · Project renamed to pimux (header, titles, PWA manifest, notifications, docs, package names `pimux`, docker images `pimux-web`/`pimux-backend`). Kept for compatibility: `/agg`, `aggregator.json`, `AGG_*`, cookie, C# `Aggregator.*`, `@pi-aggregator/*` scope, compose project (its volume holds the data).
 - 2026-12-16 · M5 · Hide sessions (D41): hide in the table (hover, closed/on-disk rows) and the info tab, unhide under "Hidden sessions" in the filter panel; delete mirror hides too; reappears when pi opens it. e2e step added.
 - 2026-12-16 · UI · Session table: status as a dot and small text (no box) in a narrower column; subagents folded by default; narrow/phone rows show a dot and host · directory · time under the title, aligned with it, with spacing between rows.
 - 2026-12-16 · docs · README previews retaken with the new workspace design (desktop at 1920×1080).
