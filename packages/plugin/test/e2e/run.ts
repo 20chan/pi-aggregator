@@ -151,6 +151,12 @@ try {
       busy.includes(true) && busy.at(-1) === false,
       `busy went true then false: ${busy}`,
     );
+    // pi's context estimate reaches the web (the fake model has a 100k window).
+    const last = sse.events.filter((e) => e.event === 'state').at(-1);
+    const context = (
+      last?.data as { live?: { context?: { window: number } } } | undefined
+    )?.live?.context;
+    assert.equal(context?.window, 100_000);
     sse.stop();
   });
 

@@ -4,6 +4,7 @@ import type {
   SessionState,
   SessionSummary,
 } from './dtos/index.ts';
+import { homePath } from './utils/paths.ts';
 import { sessionLabel } from './utils/session.ts';
 
 export const STATUSES = [
@@ -87,7 +88,7 @@ export function buildRows(
           id: d.id,
           hostId,
           hostName: hostNames.get(hostId) ?? '',
-          label: d.title ?? d.cwd,
+          label: d.title ?? homePath(d.cwd),
           cwd: d.cwd,
           status: 'on disk',
           createdAt: d.createdAt ?? null,

@@ -5,7 +5,6 @@ import { createFileRoute } from '@tanstack/react-router';
 import { meQueryOptions } from '#/components/queries';
 import { NotificationsBox } from '#/components/settings/NotificationsBox';
 import { PasswordBox } from '#/components/settings/PasswordBox';
-import { SettingsTabs } from '#/components/settings/SettingsTabs';
 import { buttonClass } from '#/components/ui';
 import { logout } from '#/lib/api';
 
@@ -24,7 +23,6 @@ function RouteComponent() {
 
   return (
     <Page className="space-y-(--layout-gap) max-w-3xl">
-      <SettingsTabs active="account" />
       <Box>
         <Box.Header title="account" uppercase />
         <div>

@@ -91,8 +91,6 @@ function RouteComponent() {
                 summary={summary}
                 state={stream.state}
                 open={stream.open}
-                base={base}
-                access={summary.access}
                 onInspect={() => setDrawer(true)}
               />
               <div className="flex-1">

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { Bot } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Me } from '#/lib/dtos';
+import { homePath } from '#/lib/utils';
 import { PaneDivider, usePaneWidth } from '../PaneDivider';
 import { hostsQueryOptions, sessionsQueryOptions } from '../queries';
 import { NewSessionButton, useHostEvents } from '../sessions';
@@ -162,7 +163,7 @@ function NewSession({
     ...new Set(
       [...sessions]
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map((s) => s.cwd),
+        .map((s) => homePath(s.cwd)),
     ),
   ].slice(0, 30);
   return (

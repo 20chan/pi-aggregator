@@ -185,7 +185,11 @@ class HostDaemon {
     force = false,
   ): Promise<SpawnResult> {
     const cwd = resolve(
-      cwdInput.startsWith('~/') ? join(homedir(), cwdInput.slice(2)) : cwdInput,
+      cwdInput === '~'
+        ? homedir()
+        : cwdInput.startsWith('~/')
+          ? join(homedir(), cwdInput.slice(2))
+          : cwdInput,
     );
     if (!(await stat(cwd).catch(() => null))?.isDirectory()) {
       throw new Error(`${cwdInput} is not a directory on ${hostname()}`);

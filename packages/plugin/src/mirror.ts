@@ -445,7 +445,15 @@ export class Mirror {
       queue: [...this.queue.list, ...this.followUps.list],
       queuePaused: this.followUps.paused || undefined,
       waitingUi: this.waitingUi,
+      context: this.context(),
     };
+  }
+
+  private context(): LiveState['context'] {
+    const usage = this.ctx.getContextUsage?.();
+    return usage
+      ? { tokens: usage.tokens, window: usage.contextWindow }
+      : undefined;
   }
 }
 

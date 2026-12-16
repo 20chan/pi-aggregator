@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Prompt } from '#/lib/branch';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
-import { formatDateShortTime } from '#/lib/utils';
+import { formatDateShortTime, homePath } from '#/lib/utils';
 import { ArtifactsPanel } from './ArtifactsPanel';
+import { NameEditor } from './NameEditor';
 import { PromptList } from './PromptList';
 import { SessionControls } from './SessionControls';
 
@@ -25,6 +26,37 @@ export interface SessionInspectorProps {
   onClose?: () => void;
 }
 
+const kilo = (n: number) =>
+  n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n);
+
+/** "42.1k / 200k · 21%" with a thin bar; tokens are unknown right after a compaction. */
+function ContextUse({
+  tokens,
+  window,
+}: {
+  tokens: number | null;
+  window: number;
+}) {
+  if (tokens === null) {
+    return (
+      <span className="text-muted">? / {kilo(window)} (after compaction)</span>
+    );
+  }
+  const percent = Math.min(100, Math.round((tokens / window) * 100));
+  return (
+    <div>
+      {kilo(tokens)} / {kilo(window)}{' '}
+      <span className="text-muted">· {percent}%</span>
+      <div className="mt-1 h-1 bg-muted/25">
+        <div
+          className={percent >= 80 ? 'h-full bg-red/70' : 'h-full bg-muted'}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function Info({
   summary,
   state,
@@ -33,12 +65,48 @@ function Info({
 }: Pick<SessionInspectorProps, 'summary' | 'state' | 'base' | 'access'>) {
   const s = state ?? summary;
   const waiting = s.live?.waitingUi;
+  const context = s.live?.context;
+  const [renaming, setRenaming] = useState(false);
   return (
     <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 items-baseline px-(--pane-x) py-2 text-sm [&>dt]:text-muted [&>dd]:min-w-0">
+      <dt>name</dt>
+      <dd>
+        {renaming ? (
+          <NameEditor
+            base={base}
+            name={s.name ?? ''}
+            onDone={() => setRenaming(false)}
+          />
+        ) : (
+          <div className="flex flex-row items-baseline gap-2">
+            <span className={s.name ? 'break-words' : 'text-muted'}>
+              {s.name ?? 'first prompt (not named)'}
+            </span>
+            {access !== 'read' && (
+              <button
+                type="button"
+                title="same as /name in pi"
+                className="ml-auto shrink-0 text-muted underline cursor-pointer hover:text-fg"
+                onClick={() => setRenaming(true)}
+              >
+                rename
+              </button>
+            )}
+          </div>
+        )}
+      </dd>
+      <dt>context</dt>
+      <dd>
+        {context ? (
+          <ContextUse tokens={context.tokens} window={context.window} />
+        ) : (
+          <span className="text-muted">{s.connected ? '—' : 'offline'}</span>
+        )}
+      </dd>
       <dt>host</dt>
       <dd>{summary.hostName}</dd>
       <dt>directory</dt>
-      <dd className="break-all">{s.cwd}</dd>
+      <dd className="break-all">{homePath(s.cwd)}</dd>
       {summary.createdAt && (
         <>
           <dt>started</dt>

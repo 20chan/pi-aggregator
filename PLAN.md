@@ -377,6 +377,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-16 · UI · Rename moved from the session header to the info tab; context use (pi's estimate, new `LiveState.context` from the plugin) shown there with a bar; home directories shown as `~` everywhere incl. new-session suggestions (daemon expands a bare `~` too); table header 28px; files tab 3 images per row opening an in-app preview; settings pages lose their inner account/admin tabs. Terminal pis need `/reload` and the daemon a restart to report context.
 - 2026-12-16 · UI · One row height (30px) for navigator items and session-table rows (a minimum in the table: two-line rows on narrow widths grow). Previews now at 1920×1080.
 - 2026-12-16 · UI · Status dots without halo (StatusDot, quiet palette in side lists); session header shows a colored dot instead of the status badge; brand no longer clips descenders; session table fixed-layout (columns keep their width while loading and searching); navigator rows as tall as table rows (44px), subagents folded by default with a chevron (the viewed one unfolds its parents); filter "all" aligned with the counts.
 - 2026-12-16 · UI · All-sessions page laid out like a session: sticky header (title, "n of m sessions"), table in the middle, filters docked on the right like the inspector (resizable; a right drawer below xl, bottom sheet on phones). FilterBar removed.

@@ -20,6 +20,7 @@ import {
   formatAgo,
   formatDateShortTime,
   formatDuration,
+  homePath,
   shortPath,
 } from '#/lib/utils';
 import { StatusBadge } from '../StatusBadge';
@@ -162,7 +163,10 @@ const columns: ColumnDef<SessionRow>[] = [
     header: 'Directory',
     accessorFn: (r) => r.cwd,
     cell: ({ row }) => (
-      <span title={row.original.cwd} className="block max-w-56 truncate">
+      <span
+        title={homePath(row.original.cwd)}
+        className="block max-w-56 truncate"
+      >
         {shortPath(row.original.cwd)}
       </span>
     ),
@@ -268,7 +272,7 @@ export function SessionTable({
                   <th
                     key={header.id}
                     className={cn(
-                      'font-normal text-muted h-9 pr-3 whitespace-nowrap',
+                      'font-normal text-muted h-7 pr-3 whitespace-nowrap',
                       meta?.right ? 'text-right' : 'text-left',
                       // Lines the header up with the names, past the expand arrow.
                       header.column.id === 'label' && 'pl-5',

@@ -65,6 +65,8 @@ export interface LiveState {
   queuePaused?: boolean;
   /** pi waits on a dialog only the terminal (or the host daemon) can answer. */
   waitingUi: { kind: string; title?: string } | null;
+  /** How full the model's context is (pi's estimate); tokens is null right after a compaction. */
+  context?: { tokens: number | null; window: number };
 }
 
 export interface ToolProgress {
