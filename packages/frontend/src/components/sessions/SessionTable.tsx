@@ -108,6 +108,9 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
   );
 }
 
+// A minimum: rows with a second line (narrow tables) grow. The navigator matches it.
+const ROW = 'h-7.5';
+
 // Columns drop out as the table narrows, least needed first; the name column takes what is left.
 interface ColumnMeta {
   right?: boolean;
@@ -293,7 +296,7 @@ export function SessionTable({
         </thead>
         <tbody>
           {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="relative hover:bg-fg/6">
+            <tr key={row.id} className={cn(ROW, 'relative hover:bg-fg/6')}>
               {row.getVisibleCells().map((cell) => {
                 const meta = cell.column.columnDef.meta as
                   | ColumnMeta
@@ -302,7 +305,7 @@ export function SessionTable({
                   <td
                     key={cell.id}
                     className={cn(
-                      'py-1 pr-3 whitespace-nowrap overflow-hidden text-ellipsis',
+                      'pr-3 whitespace-nowrap overflow-hidden text-ellipsis',
                       cell.column.id !== 'label' && 'text-muted',
                       meta?.right && 'text-right tabular-nums',
                       meta?.className,

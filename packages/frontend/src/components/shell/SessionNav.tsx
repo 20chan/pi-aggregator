@@ -9,8 +9,8 @@ import { shortAgo } from '#/lib/utils';
 import { hostsQueryOptions, sessionsQueryOptions } from '../queries';
 import { StatusDot } from '../StatusDot';
 
-// Rows are as tall as the all-sessions table's, so both lists read alike.
-const ROW = 'h-11';
+// The all-sessions table uses the same row height (SessionTable ROW), so both lists read alike.
+const ROW = 'h-7.5';
 
 const contains = (row: SessionRow, id: string | undefined): boolean =>
   row.subRows.some((c) => c.id === id || contains(c, id));
