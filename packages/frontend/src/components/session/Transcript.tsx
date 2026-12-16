@@ -134,7 +134,7 @@ export function Transcript({
   }, [stream.version]);
 
   return (
-    <div ref={root} className="min-w-0">
+    <div ref={root} className="min-w-0 text-sm">
       <PinnedPrompt branch={branch} prompts={prompts} />
       <div ref={top} className="text-muted text-sm text-center">
         {stream.loadingOlder ? 'loading earlier messages…' : null}
