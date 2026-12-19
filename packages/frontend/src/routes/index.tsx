@@ -161,7 +161,10 @@ function RouteComponent() {
         <div className="min-w-0 px-(--pane-x) pb-(--layout-padding)">
           <div className="sticky top-(--header-height) z-30 h-(--session-bar-height) bg-bg border-b border-muted/40 flex flex-row items-center gap-2">
             <div className="flex-1 min-w-0">
-              <div className="font-bold">all sessions</div>
+              <div className="font-bold">
+                <span className="lg:hidden">sessions</span>
+                <span className="max-lg:hidden">all sessions</span>
+              </div>
               <div className="max-lg:hidden text-xs text-muted">
                 {count(filtered)} of {count(rows)} sessions
               </div>

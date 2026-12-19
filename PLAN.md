@@ -379,6 +379,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-19 · UI · Phone session cards: status dot before the name (aligned with the page title), expand arrow at the end of the first line, no column header; page title "sessions" on phones.
 - 2026-12-19 · UI · Phones: the session table is the sessions page (grouped list and `?table` gone); search moved into the top bar on phones too (16px there against iOS zoom).
 - 2026-12-16 · UI · Prompt list: also re-places the current prompt when the prompt index arrives (earlier prompts inserted above at scrollTop 0 got no scroll anchoring) and when the panel or page resizes; far jumps center, reading scrolls minimally.
 - 2026-12-16 · UI · Prompt list scrolls to the current prompt: centered (or as far as it goes) when a session opens, then follows the transcript as you read.

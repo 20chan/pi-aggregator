@@ -59,6 +59,38 @@ function OpenFromDisk({ row }: { row: SessionRow }) {
   );
 }
 
+function ExpandButton({
+  row,
+  className,
+}: {
+  row: Row<SessionRow>;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'relative z-10 cursor-pointer text-muted hover:text-fg',
+        className,
+      )}
+      aria-label={
+        row.getIsExpanded() ? 'collapse subagents' : 'expand subagents'
+      }
+      onClick={row.getToggleExpandedHandler()}
+    >
+      {row.getIsExpanded() ? (
+        <ChevronDown size={14} />
+      ) : (
+        <ChevronRight size={14} />
+      )}
+    </button>
+  );
+}
+
+/**
+ * Wide tables: an expand arrow column, then the name. Narrow ones (phones) are cards: status dot and
+ * name, host · directory · time below, and the expand arrow at the end of the first line.
+ */
 function NameCell({ row }: { row: Row<SessionRow> }) {
   const s = row.original;
   return (
@@ -67,23 +99,13 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
       style={{ paddingLeft: `${row.depth * 1.25}rem` }}
     >
       {row.getCanExpand() ? (
-        <button
-          type="button"
-          className="relative z-10 cursor-pointer text-muted hover:text-fg"
-          aria-label={
-            row.getIsExpanded() ? 'collapse subagents' : 'expand subagents'
-          }
-          onClick={row.getToggleExpandedHandler()}
-        >
-          {row.getIsExpanded() ? (
-            <ChevronDown size={14} />
-          ) : (
-            <ChevronRight size={14} />
-          )}
-        </button>
+        <ExpandButton row={row} className="hidden @xl:block" />
       ) : (
-        <span className="w-3.5 shrink-0" />
+        <span className="hidden @xl:block w-3.5 shrink-0" />
       )}
+      <span className="@xl:hidden flex">
+        <StatusDot status={s.status} />
+      </span>
       {s.file ? (
         <OpenFromDisk row={s} />
       ) : (
@@ -95,16 +117,17 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
           {s.label}
         </Link>
       )}
+      {row.getCanExpand() && (
+        <ExpandButton
+          row={row}
+          className="@xl:hidden -my-1 -mr-1 size-7 flex items-center justify-center"
+        />
+      )}
       {/* What the narrow table hides goes on a second line under the name. */}
-      <span className="@4xl:hidden basis-full pl-5 flex flex-row items-center gap-1.5 min-w-0 text-xs text-muted">
-        <span className="@xl:hidden flex">
-          <StatusDot status={s.status} />
-        </span>
-        <span className="truncate">
-          <span className="@xl:hidden">{s.hostName} · </span>
-          {shortPath(s.cwd)}
-          <span className="@xl:hidden"> · {formatAgo(s.lastActiveAt)}</span>
-        </span>
+      <span className="@4xl:hidden basis-full pl-3.5 @xl:pl-5 min-w-0 truncate text-xs text-muted">
+        <span className="@xl:hidden">{s.hostName} · </span>
+        {shortPath(s.cwd)}
+        <span className="@xl:hidden"> · {formatAgo(s.lastActiveAt)}</span>
       </span>
     </div>
   );
@@ -287,7 +310,8 @@ export function SessionTable({
   return (
     <div className="@container">
       <table className="w-full table-fixed text-sm border-collapse">
-        <thead>
+        {/* Phones show cards, which need no column names. */}
+        <thead className="@max-xl:hidden">
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
               {group.headers.map((header) => {
