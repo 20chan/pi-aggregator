@@ -77,7 +77,7 @@ phone-friendly web app.
   the server, so machines need no open ports and can sit behind NAT. It mirrors each session's
   transcript to the server and carries prompts and commands back into pi.
 - A machine is **paired** once: `/pimux login <server url>` in pi asks for a one-time code from the
-  web's hosts page and stores a long-lived host token in `~/.pi/agent/aggregator.json`.
+  web's machines page and stores a long-lived host token in `~/.pi/agent/aggregator.json`.
 - The **server** (`src/Aggregator.Api`) keeps one SQLite database per user. Transcripts and
   files are encrypted (AES-GCM) with that user's key, which is wrapped by `AGG_MASTER_KEY`.
 - The **web app** (`packages/frontend`) reads over REST and receives live updates over
