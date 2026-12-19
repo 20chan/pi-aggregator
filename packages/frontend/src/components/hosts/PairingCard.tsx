@@ -37,7 +37,8 @@ export function PairingCard() {
           </code>
         </li>
         <li>
-          In pi, run <code className="bg-fg/10 px-1">/agg login {origin}</code>
+          In pi, run{' '}
+          <code className="bg-fg/10 px-1">/pimux login {origin}</code>
         </li>
         <li>Enter the one-time code:</li>
       </ol>

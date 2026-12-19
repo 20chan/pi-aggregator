@@ -58,7 +58,7 @@ Uses only the public extension API (verified against pi 1.4.0, `dist/core/extens
 | prompt | `pi.sendUserMessage(content, { deliverAs, expandPromptTemplates: true })` |
 | cancel / compact | `ctx.abort()`, `ctx.compact()` |
 | model / thinking | `pi.setModel()`, `model_select`, `thinking_level_select` |
-| login | `/agg login [url]` command; asks for the pairing code via `ctx.ui.input` (§4.2) |
+| login | `/pimux login [url]` command; asks for the pairing code via `ctx.ui.input` (§4.2) |
 
 - Open the socket in `session_start` and close it in an idempotent `session_shutdown`.
   Never do this in the factory (pi's docs forbid it).
@@ -117,9 +117,9 @@ on both sides (D29, D33).
 | **Send** / Enter | run starts | — | Enter |
 | **Steer** / Enter | — | pi's queue: after the current turn's tool calls | Enter while working |
 | **Follow-up** / Alt+Enter | — | the plugin's queue: sent when pi settles | Alt+Enter (taken over by the plugin) |
-| per follow-up: edit, ↑/↓, send now, remove | | | `/agg dequeue` into the editor |
+| per follow-up: edit, ↑/↓, send now, remove | | | `/pimux dequeue` into the editor |
 | **Stop** | — | abort; queued prompts come back into the composer | Esc |
-| **Edit all queued** | — | everything back into the composer | `/agg dequeue` |
+| **Edit all queued** | — | everything back into the composer | `/pimux dequeue` |
 
 - **Follow-ups are held by the plugin**, not by pi. pi's extension API can add to its queue
   but not read or remove from it, so the plugin takes follow-ups from the `input` event (sources
@@ -150,7 +150,7 @@ Only the web talks to the OIDC provider. pi never does.
    creates a **pairing code**: 8 chars from an unambiguous alphabet (e.g. `K7QM-2XPA`),
    valid for 10 minutes, single use, and stored only as a SHA-256 hash. The web shows the
    code and the exact command.
-2. In pi: `/agg login https://agg.example.com`. The plugin asks for the code through
+2. In pi: `/pimux login https://agg.example.com`. The plugin asks for the code through
    `ctx.ui.input`, so the code does not end up in command history.
 3. The plugin calls `POST /api/hosts/pair` with `{ code, hostName: os.hostname() }`. The
    server consumes the code, creates the `host` row and returns a **host token**: 256
@@ -287,7 +287,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 **M1: enroll + live mirror**
 - [x] `packages/protocol` types
 - [x] `/hosts` page: create pairing code, list / rename / revoke hosts; `POST /api/hosts/pair` (rate-limited)
-- [x] Plugin: `/agg login` + code input, `aggregator.json`, socket with reconnect; resync via `known` (D13)
+- [x] Plugin: `/pimux login` + code input, `aggregator.json`, socket with reconnect; resync via `known` (D13)
 - [x] `/ws/host`, HostHub, encrypted `entry` writes
 - [x] SSE endpoint; session list and transcript view (markdown, tool calls, thinking)
 - [x] e2e harness: real pi 1.4.0 in RPC mode + fake OpenAI-compatible LLM + real server
@@ -360,13 +360,13 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D30 | Resume refuses when the session is live in the aggregator (returns it instead) or another pi process runs in that cwd (Linux `/proc`; "resume anyway" overrides) | Two pi processes on one session file diverge silently and can corrupt its tree; pi keeps no lock or open fd to detect it properly |
 | D31 | Session names live in pi (`setName` → `pi.setSessionName`, same as `/name`); the web only names offline sessions on the server, and hands that name to pi when the session next connects unless pi already has one | One name for terminal and web, like the queue (D29); pi stays the source of truth |
 | D32 | No remote fonts in the repo; the default is the system monospace stack. A deployment's own fonts and colors go in a gitignored `theme/custom.css`, mounted into `web` by compose and linked last in `index.html` | The previous font came from a personal CDN; self-hosters shouldn't load anyone's fonts by default |
-| D33 | Follow-ups live in a plugin-held queue (terminal Alt+Enter is taken over via `input` → `handled`); steering stays in pi | Users must edit/reorder/remove queued prompts from the web; pi's extension API can't touch its own queue. Cost: pi's dequeue key doesn't see them (`/agg dequeue` does) |
+| D33 | Follow-ups live in a plugin-held queue (terminal Alt+Enter is taken over via `input` → `handled`); steering stays in pi | Users must edit/reorder/remove queued prompts from the web; pi's extension API can't touch its own queue. Cost: pi's dequeue key doesn't see them (`/pimux dequeue` does) |
 | D34 | The session view loads from the end: newest 30 entries, older pages of 40 when the reader nears the top, a window around a prompt picked from the list (gaps fill from the reader's side); a prompt index (`entries?role=user`) keeps the prompt list complete. Scroll position is kept by manual anchoring (`overflow-anchor: none`); markdown is memoized | Rendering markdown, not fetching, was the cost: an 1,800-entry session (8 MB) took 9.7-17 s to show its last reply, now ~0.15 s. Safari has no scroll anchoring, and Chrome's would double-correct |
 | D35 | No personal domains or paths in the repo or its history; the OIDC issuer comes only from `AUTH_AUTHORITY` | The repo is public; the deployment keeps its issuer in the gitignored `.env` |
 | D36 | Login methods are opt-in (`ENABLE_AUTH_OAUTH` with `OAUTH_CLIENT_*`, `ENABLE_AUTH_PASSWORD`); password accounts come from `AUTH_USERNAME`/`AUTH_PASSWORD` (admin, synced at start, password owned by env) or the server CLI (`user set-password`), PBKDF2-SHA256 600k from the stdlib; `BASE_URL` (origin only) fixes the OIDC redirect URI and pairing URL | Self-hosters without an IdP; no open sign-up; no new dependency; subpath hosting would need router/proxy/service-worker changes |
 | D37 | Roles `admin` / `member`, read from the db per request (not the cookie). Admin = the `AUTH_USERNAME` account, or `OAUTH_ROLE_CLAIM` at each OAuth login, or set on the admin page; with no admin, the next login becomes one (migration: the oldest user). Members are disabled, not deleted; disabling rejects the cookie, cuts SSE within a heartbeat and refuses host tokens. Admins can't act on themselves. Login throttling counts only failures | Team use needs member management; disable is reversible and destroys nothing; a role in the cookie would outlive a demotion |
 | D38 | The host daemon starts the first `pi` on PATH outside `node_modules` (or `PI_AGG_PI_BIN`) | Under pnpm, PATH starts with the repo's dev-dependency pi (a different version); the user's extensions (e.g. pi-claude-bridge) broke on it |
-| D39 | A terminal pi opened on a session the daemon's pi runs is a stale copy: the server keeps the daemon's pi as owner and tells the terminal (`background`); the plugin blocks typing there and runs `/agg attach` itself at startup (only a command handler may `switchSession`), which waits until that pi is idle with no queue, has the daemon stop it, then `switchSession` reloads the file | pi reads a session file once; two writers split it. Waiting loses nothing; stopping from the web takes over sooner |
+| D39 | A terminal pi opened on a session the daemon's pi runs is a stale copy: the server keeps the daemon's pi as owner and tells the terminal (`background`); the plugin blocks typing there and runs `/pimux attach` itself at startup (only a command handler may `switchSession`), which waits until that pi is idle with no queue, has the daemon stop it, then `switchSession` reloads the file | pi reads a session file once; two writers split it. Waiting loses nothing; stopping from the web takes over sooner |
 | D40 | Workspace UI: top bar (brand, centered search, user), left navigator (sessions/machines/settings tabs, sessions grouped by machine, + new session at the bottom), the page in the middle, and on a session a right inspector (prompts/files/info). Phones: top bar, bottom tab bar, the session full screen with back and ⋯. The window still scrolls; side columns are sticky | One place to move between sessions; the transcript keeps its window-scroll logic (pinning, anchors, lazy loading). Sides are quiet (muted lines, faint selection with a soft bar, color only for working/needs input) so the session leads |
 | D41 | Sessions can be hidden (owner only, per owner db `hidden_session`): left out of the session and on-disk lists until unhidden from the filter panel, or until a pi opens the session again. Deleting a mirror also hides it | The pi file stays on the host, so a deleted mirror used to come straight back as "on disk"; hiding keeps everything and is reversible |
 | D38 | No resume button: the composer always shows (except read access and subagents), and a prompt to an offline session starts pi on it through the host daemon server-side (`Revive`), then delivers. Concurrent prompts share one start. Drive-share users can revive too | A drive user can already make the agent run anything on the host; one path for every client; two pi on one session file diverge |
@@ -379,6 +379,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-19 · plugin · pi command renamed `/agg` → `/pimux` (status bar `pimux ●`). Terminal pi need `/reload`.
 - 2026-12-19 · UI · Phone session cards: status dot before the name (aligned with the page title), expand arrow at the end of the first line, no column header; page title "sessions" on phones.
 - 2026-12-19 · UI · Phones: the session table is the sessions page (grouped list and `?table` gone); search moved into the top bar on phones too (16px there against iOS zoom).
 - 2026-12-16 · UI · Prompt list: also re-places the current prompt when the prompt index arrives (earlier prompts inserted above at scrollTop 0 got no scroll anchoring) and when the panel or page resizes; far jumps center, reading scrolls minimally.

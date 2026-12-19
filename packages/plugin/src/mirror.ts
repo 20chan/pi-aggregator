@@ -187,7 +187,7 @@ export class Mirror {
     }
   }
 
-  /** `/agg dequeue`: like pi's dequeue key, puts the follow-ups back into the terminal editor. */
+  /** `/pimux dequeue`: like pi's dequeue key, puts the follow-ups back into the terminal editor. */
   dequeueToEditor() {
     const texts = this.followUps
       .take()
@@ -422,7 +422,7 @@ export class Mirror {
               (i) =>
                 `Follow-up: ${i.text.replace(/\s+/g, ' ').slice(0, 120)}${i.images ? ` [+${i.images} image]` : ''}`,
             ),
-            `↳ ${this.followUps.paused ? 'paused after stop; continues after the next run · ' : ''}/agg dequeue to edit (or manage on the web)`,
+            `↳ ${this.followUps.paused ? 'paused after stop; continues after the next run · ' : ''}/pimux dequeue to edit (or manage on the web)`,
           ];
     const key = lines.join('\n');
     if (key !== this.widget && this.ctx.hasUI) {

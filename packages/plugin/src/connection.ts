@@ -73,7 +73,7 @@ export class Connection {
   }
 
   /**
-   * `/agg login` in any pi here saves the config file every pi on the machine reads: a new token
+   * `/pimux login` in any pi here saves the config file every pi on the machine reads: a new token
    * (paired again) or a new server address. Picked up before each reconnect.
    */
   private async adoptSavedConfig() {

@@ -99,7 +99,7 @@ public static class HostSocket {
         var readOnly = info.TryGetProperty("readOnly", out var ro) && ro.GetBoolean();
         var session = ToSession(connection.host.id, info);
         // A terminal pi opened on a session the daemon's pi is running: pi read the file once and won't
-        // see that pi's later writes. Web prompts stay with the daemon's pi until /agg attach.
+        // see that pi's later writes. Web prompts stay with the daemon's pi until /pimux attach.
         if (connection.managedBy == null && HostHub.Get(userId, session.id) is { } running
             && running.connection != connection && running.connection.managedBy != null) {
           await connection.Send(new JsonObject { ["type"] = "background", ["sessionId"] = session.id });

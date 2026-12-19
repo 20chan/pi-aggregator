@@ -1496,7 +1496,7 @@ try {
       assert.equal(paired.hostId, hostId(), 'same host, not a new one');
       assert.deepEqual(await own(), before, 'sessions back, none duplicated');
 
-      // What /agg login in one pi does: save the new token for every pi on the machine.
+      // What /pimux login in one pi does: save the new token for every pi on the machine.
       const { readFile, writeFile } = await import('node:fs/promises');
       const file = join(dirs?.agentDir as string, 'aggregator.json');
       const config = JSON.parse(await readFile(file, 'utf8'));

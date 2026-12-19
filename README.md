@@ -73,7 +73,7 @@ phone-friendly web app.
 - The **extension** (`packages/plugin`) loads into every pi on a machine. It connects *out* to
   the server, so machines need no open ports and can sit behind NAT. It mirrors each session's
   transcript to the server and carries prompts and commands back into pi.
-- A machine is **paired** once: `/agg login <server url>` in pi asks for a one-time code from the
+- A machine is **paired** once: `/pimux login <server url>` in pi asks for a one-time code from the
   web's hosts page and stores a long-lived host token in `~/.pi/agent/aggregator.json`.
 - The **server** (`src/Aggregator.Api`) keeps one SQLite database per user. Transcripts and
   files are encrypted (AES-GCM) with that user's key, which is wrapped by `AGG_MASTER_KEY`.
@@ -118,7 +118,7 @@ pnpm install && pnpm --filter pimux build
 pi install ~/pimux/packages/plugin
 ```
 
-In pi, run `/agg login https://agg.example.com` and enter the code from the web's **hosts →
+In pi, run `/pimux login https://agg.example.com` and enter the code from the web's **hosts →
 connect a machine**. Every pi you start on that machine now shows up in the web app.
 
 **3. Optional**
@@ -162,19 +162,19 @@ The extension adds one command to pi:
 
 | Command | |
 |---|---|
-| `/agg login [url]` | pair this machine (asks for the one-time code) |
-| `/agg status` | which server, and whether it is connected |
-| `/agg dequeue` | move the queued follow-ups back into the editor |
-| `/agg attach` | take over a session the host daemon is running; pi does this by itself at startup |
-| `/agg logout` | forget the host token (also revoke the machine on the hosts page) |
+| `/pimux login [url]` | pair this machine (asks for the one-time code) |
+| `/pimux status` | which server, and whether it is connected |
+| `/pimux dequeue` | move the queued follow-ups back into the editor |
+| `/pimux attach` | take over a session the host daemon is running; pi does this by itself at startup |
+| `/pimux logout` | forget the host token (also revoke the machine on the hosts page) |
 
-The status bar shows `agg ●` while connected and `agg ○` while the server is unreachable.
+The status bar shows `pimux ●` while connected and `pimux ○` while the server is unreachable.
 Pairing is per machine: every pi started there afterwards connects by itself.
 
 ### Headless sessions (host daemon)
 
 To start and stop sessions from the web (and answer extension dialogs there), keep the host
-daemon running on the machine. It uses the token from `/agg login`, so pair first.
+daemon running on the machine. It uses the token from `/pimux login`, so pair first.
 
 ```sh
 pnpm --filter pimux host                 # from the repo clone

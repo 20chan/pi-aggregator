@@ -25,7 +25,7 @@ import {
 const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
 Keeps a connection to pimux so the web can start, resume and stop
-headless pi sessions on this machine. Pair first with /agg login inside pi.
+headless pi sessions on this machine. Pair first with /pimux login inside pi.
 Env: PI_AGG_PI_BIN (default: the first pi on PATH outside node_modules).`;
 
 const DIALOGS = new Set(['select', 'confirm', 'input', 'editor']);
@@ -378,7 +378,7 @@ async function main(argv: string[]) {
   const config = await loadConfig();
   if (!config) {
     console.error(
-      'Not paired: run /agg login <url> inside pi on this machine first.',
+      'Not paired: run /pimux login <url> inside pi on this machine first.',
     );
     process.exit(1);
   }
@@ -395,7 +395,7 @@ async function main(argv: string[]) {
           console.log(`[pi-agg] ${config.url}: ${status}`);
           if (status === 'unauthorized') {
             console.error(
-              '[pi-agg] host token rejected (revoked?). Waiting for /agg login in a pi on this machine.',
+              '[pi-agg] host token rejected (revoked?). Waiting for /pimux login in a pi on this machine.',
             );
           }
         },

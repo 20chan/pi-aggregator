@@ -28,7 +28,7 @@ class Runtime {
   private interval: NodeJS.Timeout;
   private readonly ctx: ExtensionContext;
   private readonly pi: ExtensionAPI;
-  /** The daemon's pi runs this session; this one is a stale copy until `/agg attach`. */
+  /** The daemon's pi runs this session; this one is a stale copy until `/pimux attach`. */
   background = false;
   private attachDone: ((error: string | null) => void) | null = null;
 
@@ -96,7 +96,9 @@ class Runtime {
           '  over when that run ends; stop it on the web to take over now.',
         ]);
         // Only a command handler may reload the session, so the plugin runs its own command.
-        this.pi.sendUserMessage('/agg attach', { expandPromptTemplates: true });
+        this.pi.sendUserMessage('/pimux attach', {
+          expandPromptTemplates: true,
+        });
       }
       return;
     }
@@ -145,12 +147,12 @@ class Runtime {
       return;
     }
     const text: Record<ConnectionStatus, string> = {
-      connecting: 'agg …',
-      connected: 'agg ●',
-      offline: 'agg ○',
-      unauthorized: 'agg ✗ (run /agg login)',
+      connecting: 'pimux …',
+      connected: 'pimux ●',
+      offline: 'pimux ○',
+      unauthorized: 'pimux ✗ (run /pimux login)',
     };
-    this.ctx.ui.setStatus('agg', status && text[status]);
+    this.ctx.ui.setStatus('pimux', status && text[status]);
   }
 }
 
@@ -177,7 +179,7 @@ export default function aggregator(pi: ExtensionAPI) {
     }
   }
 
-  pi.registerCommand('agg', {
+  pi.registerCommand('pimux', {
     description: 'pimux: login [url] | logout | status | dequeue | attach',
     getArgumentCompletions: (prefix) =>
       ['login', 'logout', 'status', 'dequeue', 'attach']
@@ -259,7 +261,7 @@ export default function aggregator(pi: ExtensionAPI) {
           ctx.ui.notify(
             config
               ? `${config.hostName} → ${config.url}: ${runtime?.connection.status ?? 'stopped'}`
-              : 'Not paired. Run /agg login <url>.',
+              : 'Not paired. Run /pimux login <url>.',
             'info',
           );
         }
