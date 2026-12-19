@@ -12,11 +12,14 @@ phone-friendly web app.
 
 ## What it does
 
-- **All sessions in one list**: every pi on every connected machine, with its live state
+- **All sessions in one place**: every pi on every connected machine, with its live state
   (working, idle, offline, or only on disk), host, directory and
-  [pi-subagents](https://github.com/nicobailon/pi-subagents) children nested under their parent. Search and filter.
+  [pi-subagents](https://github.com/nicobailon/pi-subagents) children nested under their parent.
+  A navigator groups them by machine; the full table has filters (host, status, title,
+  directory, dates, duration, prompts) and search (⌘K from anywhere). Hide the ones you're done
+  with.
 - **Live transcripts**: messages, tool calls, images and markdown stream in as pi writes them.
-  Jump between prompts from the prompt list.
+  The prompt list beside it follows your place and jumps to any earlier prompt.
 - **Drive from the web**: send prompts, steer a running turn, queue follow-ups and edit or
   reorder them. Web and terminal share pi's own queue, so both stay in sync. Switch model or
   thinking level, compact, rename (the same name as pi's `/name`), and answer extension dialogs.
@@ -55,7 +58,7 @@ phone-friendly web app.
   </tr>
 </table>
 
-### Hosts
+### Machines
 
 <img src="docs/images/hosts-desktop.png" alt="Connected machines on desktop" width="600">
 
@@ -102,12 +105,12 @@ docker compose up -d --build
 It listens on `127.0.0.1:5400`. Put your TLS proxy in front, e.g. Caddy:
 
 ```
-agg.example.com {
+pimux.example.com {
   reverse_proxy 127.0.0.1:5400
 }
 ```
 
-Open `https://agg.example.com` and log in as `admin` (from `AUTH_USERNAME`). Back up
+Open `https://pimux.example.com` and log in as `admin` (from `AUTH_USERNAME`). Back up
 `AGG_MASTER_KEY`: without it, no stored transcript can be read.
 
 **2. Connect a machine**
@@ -118,7 +121,7 @@ pnpm install && pnpm --filter pimux build
 pi install ~/pimux/packages/plugin
 ```
 
-In pi, run `/pimux login https://agg.example.com` and enter the code from the web's **hosts →
+In pi, run `/pimux login https://pimux.example.com` and enter the code from the web's **machines →
 connect a machine**. Every pi you start on that machine now shows up in the web app.
 
 **3. Optional**
@@ -153,7 +156,7 @@ retention. The admin is the `AUTH_USERNAME` account, whoever `OAUTH_ROLE_CLAIM` 
 an admin promotes; with no admin at all, the next user to log in becomes one. Disabling keeps
 the account's data but logs them out, cuts their live views and disconnects their machines.
 
-**Sharing.** On the hosts page, share a machine with a teammate by email (OAuth) or username
+**Sharing.** On the machines page, share a machine with a teammate by email (OAuth) or username
 (password), to watch only or to watch and prompt.
 
 ## Connecting machines
@@ -166,10 +169,15 @@ The extension adds one command to pi:
 | `/pimux status` | which server, and whether it is connected |
 | `/pimux dequeue` | move the queued follow-ups back into the editor |
 | `/pimux attach` | take over a session the host daemon is running; pi does this by itself at startup |
-| `/pimux logout` | forget the host token (also revoke the machine on the hosts page) |
+| `/pimux logout` | forget the host token (also revoke the machine on the machines page) |
 
 The status bar shows `pimux ●` while connected and `pimux ○` while the server is unreachable.
 Pairing is per machine: every pi started there afterwards connects by itself.
+
+Revoking a machine on the machines page disconnects it and hides it with its sessions. Pairing it
+again (`/pimux login`, same machine name) brings both back instead of adding a second machine,
+and every pi already running there picks up the new login by itself. The same goes for moving
+the server to a new address: log in once to the new one.
 
 ### Headless sessions (host daemon)
 
@@ -224,7 +232,7 @@ WantedBy=default.target
 Both services have health checks: `docker compose ps` shows `(healthy)`, and `web` starts once
 `backend` is healthy. `backend` checks `GET /api/health`, which needs no login and answers `ok`
 when the server is up and its database opens; use the same URL for an outside uptime monitor
-(`https://agg.example.com/api/health`). `web` checks that it serves the app. Details:
+(`https://pimux.example.com/api/health`). `web` checks that it serves the app. Details:
 `docker inspect --format '{{json .State.Health}}' $(docker compose ps -q backend)`.
 
 Everything persistent (SQLite databases, encrypted files, login cookie keys) is in the `data`
@@ -249,7 +257,7 @@ on loopback.
 | `AUTH_AUTHORITY` | — | OIDC issuer URL |
 | `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | — | OAuth client |
 | `OAUTH_ROLE_CLAIM` | — | claim that sets the role at login (`admin` in it = admin); unset: roles are set on the admin page |
-| `BASE_URL` | from the request | public origin, e.g. `https://agg.example.com` (no path): the OIDC redirect URI and the URL in the pairing instructions |
+| `BASE_URL` | from the request | public origin, e.g. `https://pimux.example.com` (no path): the OIDC redirect URI and the URL in the pairing instructions |
 | `AGG_THEME_DIR` | `./theme` | compose only: directory with `custom.css`, mounted into `web` |
 | `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |
 | `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |

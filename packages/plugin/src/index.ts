@@ -191,7 +191,7 @@ export default function aggregator(pi: ExtensionAPI) {
         case 'login': {
           const url =
             rest[0] ??
-            (await ctx.ui.input('pimux URL', 'https://agg.example.com'));
+            (await ctx.ui.input('pimux URL', 'https://pimux.example.com'));
           if (!url) {
             return;
           }

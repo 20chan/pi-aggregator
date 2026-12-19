@@ -10,7 +10,7 @@ public static class Env {
   public static readonly string? AUTH_USERNAME = Get("AUTH_USERNAME");
   public static readonly string? AUTH_PASSWORD = Get("AUTH_PASSWORD");
 
-  // Public origin, e.g. "https://agg.example.com": the OIDC redirect URI and the URL hosts pair with.
+  // Public origin, e.g. "https://pimux.example.com": the OIDC redirect URI and the URL hosts pair with.
   // Unset: taken from the request (X-Forwarded-* from trusted proxies).
   public static readonly string? BASE_URL = Get("BASE_URL")?.TrimEnd('/');
 

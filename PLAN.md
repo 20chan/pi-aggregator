@@ -150,7 +150,7 @@ Only the web talks to the OIDC provider. pi never does.
    creates a **pairing code**: 8 chars from an unambiguous alphabet (e.g. `K7QM-2XPA`),
    valid for 10 minutes, single use, and stored only as a SHA-256 hash. The web shows the
    code and the exact command.
-2. In pi: `/pimux login https://agg.example.com`. The plugin asks for the code through
+2. In pi: `/pimux login https://pimux.example.com`. The plugin asks for the code through
    `ctx.ui.input`, so the code does not end up in command history.
 3. The plugin calls `POST /api/hosts/pair` with `{ code, hostName: os.hostname() }`. The
    server consumes the code, creates the `host` row and returns a **host token**: 256
@@ -379,6 +379,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-19 · docs · README previews retaken (cards on phones, header search, /pimux); README: navigator/table/filters/⌘K/hide, prompt list, machines page naming, revoke and re-pair. Example domain pimux.example.com.
 - 2026-12-19 · plugin · pi command renamed `/agg` → `/pimux` (status bar `pimux ●`). Terminal pi need `/reload`.
 - 2026-12-19 · UI · Phone session cards: status dot before the name (aligned with the page title), expand arrow at the end of the first line, no column header; page title "sessions" on phones.
 - 2026-12-19 · UI · Phones: the session table is the sessions page (grouped list and `?table` gone); search moved into the top bar on phones too (16px there against iOS zoom).

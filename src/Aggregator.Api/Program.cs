@@ -54,7 +54,7 @@ if (Env.AUTH_USERNAME != null) {
 }
 if (Env.BASE_URL != null && !(Uri.TryCreate(Env.BASE_URL, UriKind.Absolute, out var baseUrl)
     && baseUrl.Scheme is "http" or "https" && baseUrl.AbsolutePath == "/" && baseUrl.Query == "")) {
-  throw new InvalidOperationException($"BASE_URL must be an origin like https://agg.example.com (no path), got {Env.BASE_URL}");
+  throw new InvalidOperationException($"BASE_URL must be an origin like https://pimux.example.com (no path), got {Env.BASE_URL}");
 }
 
 var authentication = builder.Services.AddAuthentication(options => {

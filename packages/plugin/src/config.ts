@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 export interface Config {
-  /** Aggregator origin, e.g. https://agg.example.com */
+  /** Aggregator origin, e.g. https://pimux.example.com */
   url: string;
   hostId: string;
   hostName: string;

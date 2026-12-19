@@ -15,7 +15,7 @@ services:
       start_period: 10s
       start_interval: 2s
     # TLS is required (cookies, web push, PWA): put a reverse proxy in front, e.g. caddy on the host:
-    #   agg.example.com { reverse_proxy 127.0.0.1:5400 }
+    #   pimux.example.com { reverse_proxy 127.0.0.1:5400 }
     ports:
       - 127.0.0.1:5400:8080
     volumes:
