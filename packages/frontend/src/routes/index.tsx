@@ -15,8 +15,6 @@ import {
   HiddenSessions,
   SessionTable,
 } from '#/components/sessions';
-import { SessionNav } from '#/components/shell/SessionNav';
-import { inputClass } from '#/components/ui';
 import {
   FILTER_COLUMNS,
   type Filter,
@@ -34,8 +32,6 @@ interface SessionsSearch {
   f?: Filter[];
   /** `<column>.<asc|desc>` */
   sort?: string;
-  /** Phones show the grouped list unless the full table is asked for. */
-  table?: boolean;
 }
 
 const isFilter = (f: unknown): f is Filter => {
@@ -67,7 +63,6 @@ export const Route = createFileRoute('/')({
       typeof search.sort === 'string' && /^\w+\.(asc|desc)$/.test(search.sort)
         ? search.sort
         : undefined,
-    table: search.table === true || search.table === 'true' ? true : undefined,
   }),
   component: RouteComponent,
   loader: async ({ context }) => {
@@ -158,22 +153,10 @@ function RouteComponent() {
   );
   return (
     <>
-      {!search.table && (
-        <div className="lg:hidden [--pane-x:var(--layout-padding)]">
-          <SessionNav />
-          <Link
-            to="/"
-            search={(prev) => ({ ...prev, table: true })}
-            className="block px-(--pane-x) py-2 text-sm text-muted underline"
-          >
-            all sessions (table)
-          </Link>
-        </div>
-      )}
       {/* Laid out like a session: the table in the middle, filters where the inspector goes. */}
       <div
         style={{ '--inspector-width': `${paneWidth}px` } as React.CSSProperties}
-        className={`xl:grid xl:grid-cols-[minmax(0,1fr)_auto_var(--inspector-width)] ${search.table ? '' : 'max-lg:hidden'}`}
+        className="xl:grid xl:grid-cols-[minmax(0,1fr)_auto_var(--inspector-width)]"
       >
         <div className="min-w-0 px-(--pane-x) pb-(--layout-padding)">
           <div className="sticky top-(--header-height) z-30 h-(--session-bar-height) bg-bg border-b border-muted/40 flex flex-row items-center gap-2">
@@ -193,15 +176,6 @@ function RouteComponent() {
               {activeFilters > 0 && ` (${activeFilters})`}
             </button>
           </div>
-          <input
-            // The top bar's search does this from lg.
-            className={`${inputClass} lg:hidden w-full mt-2`}
-            type="search"
-            placeholder="search title, directory, host, id"
-            value={query.q}
-            onChange={(e) => setSearch({ q: e.target.value || undefined })}
-            aria-label="search sessions"
-          />
           <div className="pt-1">
             <SessionTable
               rows={filtered}

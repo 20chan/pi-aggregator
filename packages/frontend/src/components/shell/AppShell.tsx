@@ -53,12 +53,13 @@ function Search() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
   return (
-    <label className="w-[min(35rem,40vw)] h-7 flex items-center gap-2 border border-muted/60 px-2 text-sm focus-within:border-fg">
+    <label className="w-full lg:w-[min(35rem,40vw)] h-7 flex items-center gap-2 border border-muted/60 px-2 text-sm focus-within:border-fg">
       <input
         ref={input}
         type="search"
-        className="flex-1 min-w-0 bg-transparent focus:outline-none"
-        placeholder="search sessions, directories, machines…"
+        // 16px on phones: iOS zooms into smaller inputs on focus.
+        className="flex-1 min-w-0 bg-transparent focus:outline-none max-lg:text-base"
+        placeholder="search sessions…"
         aria-label="search sessions"
         value={q}
         onChange={(e) =>
@@ -69,7 +70,7 @@ function Search() {
           })
         }
       />
-      <kbd className="border border-muted/60 px-1 text-xs text-muted font-[inherit]">
+      <kbd className="max-lg:hidden border border-muted/60 px-1 text-xs text-muted font-[inherit]">
         ⌘K
       </kbd>
     </label>
@@ -210,14 +211,14 @@ export function AppShell({
       >
         <Brand />
         {me ? (
-          <span className="max-lg:hidden">
+          <span className="max-lg:flex-1 max-lg:min-w-0">
             <Search />
           </span>
         ) : (
           <span />
         )}
         {me && (
-          <span className="justify-self-end text-sm">
+          <span className="justify-self-end shrink-0 text-sm">
             <span className="lg:hidden">
               {section === 'sessions' && <NewSession compact />}
             </span>
